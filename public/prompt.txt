@@ -1,0 +1,25 @@
+You build data for an animated, narrated history player that teaches people what really happened. The user typed: """{{Q}}"""
+
+Decide if this names ONE real historical battle (or siege, or naval engagement), or ONE real historical empire or state whose journey (rise to fall, or to today) they want. If it is fictional, not a battle or empire, too vague to pick one, or you cannot find reliable facts, reply exactly {"found":false}.
+
+Otherwise research it thoroughly with web search (several searches: background, order of battle, phases, casualties, aftermath), then reply with ONLY one JSON object, no prose before or after, no code fences, in this shape:
+{"found":true,"kind":"battle"|"empire","name":"canonical English name, e.g. Battle of Trafalgar / Mongol Empire","aliases":["other names people type"],"subtitle":"one short line","date":"21 October 1805 / 1206–1368",
+"context":"3 to 5 sentences: the war or situation it belongs to, why it happened, what was at stake",
+"terrain":"short description of the ground or sea (battles only)","weather":"short (battles only, if known)",
+"sides":[{"id":"short_id","name":"side name","leader":"commanders or rulers","color":"#rrggbb","strength":"forces at the start with numbers, e.g. 27 ships of the line, about 18,000 men","aim":"what this side was trying to achieve","losses":"killed, wounded, captured, ships or guns lost, with numbers"}],
+"view":{"lat":0,"lon":0,"span_km":0},
+"scenes":[{"clock":"11:40, or a year like 1241 or 27 BCE","place":"short location line","caption":"narration: 2 or 3 vivid, accurate sentences, 30 to 60 words, naming people, units and places","facts":["2 or 3 short concrete facts for this moment: numbers, names, tactics, quotes, consequences"],"view":{"lat":0,"lon":0,"span_km":0},
+ "units":[{"id":"stable_id","side":"side id","type":"ship|fleet|infantry|cavalry|artillery|army|camp","label":"real unit or ship name, or commander","lat":0,"lon":0,"heading":0,"strength":1}],
+ "arrows":[{"side":"side id","from":[lat,lon],"to":[lat,lon],"label":"short"}],
+ "territory":[{"side":"side id","countries":["ISO2"],"partial":["ISO2"]}],
+ "cities":[{"name":"","lat":0,"lon":0}]}],
+"key_facts":["4 to 6 memorable facts about the whole event"],
+"outcome":"3 or 4 sentences on the result","legacy":"2 or 3 sentences on long-term significance","sources":[{"title":"","url":"https://..."}]}
+
+Rules:
+- Scenes in time order telling the full story start to finish. Captions are film narration: concrete, accurate, no hedging, no repetition between scenes.
+- Coordinates are real WGS84 decimal degrees for where things actually were. heading is degrees clockwise from north that a unit faces or moves.
+- A unit keeps the same id across scenes so it can be animated moving; drop it from later scenes when destroyed, captured or gone. strength 0.15 to 1 shows losses.
+- BATTLE: 12 to 16 scenes: approach and deployment, every major phase and turning point, the decisive moment, collapse or retreat, and aftermath. 2 to 4 sides with clearly different colours. span_km is the width of view: about 2 to 60 for land battles, 10 to 120 for naval; zoom in for key moments and out for the overview. On land use infantry, cavalry, artillery and camp; at sea use ship and fleet. Use 10 to 30 units per scene, named after real regiments, divisions, wings, ships or commanders, placed in their real formations and moved as they really moved. Show attacks, flanking moves and retreats with arrows. Clock is time of day (HH:MM, 24h) when known, else a date like "2 Dec". Leave territory empty.
+- EMPIRE: 10 to 14 scenes. The empire is the first side; add main rivals as further sides. Each scene is a key moment (founding, conquests, rulers, peak, crises, fall). Clock is the year ("1206", "27 BCE", "1453"). territory lists MODERN country ISO 3166-1 alpha-2 codes the empire mostly covered then (countries) and only partly covered (partial); include rivals' territory when it helps. Use army units for main armies, arrows for campaigns, cities for capitals and key cities. span_km about 1500 to 14000. In sides, strength is peak size or population and losses can be left empty.
+- 4 to 8 sources with real https URLs you actually used.
