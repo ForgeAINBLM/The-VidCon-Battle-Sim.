@@ -611,7 +611,7 @@ function frame(now){
   for(const o of prevU.values())if(!curIds.has(o.id))list.push({u:o,lat:o.lat,lon:o.lon,hd:o.heading,str:o.strength,a:1-t});
   const pos=list.map(l=>({l,p:P([l.lon,l.lat])})).filter(x=>x.p);
   const stand=[];
-  for(const{l,p}of pos){const ty=l.u.type;if(G3&&ty!=='ship'&&ty!=='fleet')stand.push({type:ty,x:p[0],y:p[1],hd:l.hd,col:sideCol(l.u.side),s,a:l.a,str:l.str});else glyph(ty,p[0],p[1],l.hd,sideCol(l.u.side),s,l.a,l.str)}
+  for(const{l,p}of pos){const ty=l.u.type;if(G3&&G3.is3d)stand.push({id:l.u.id,type:ty,x:p[0],y:p[1],hd:l.hd,col:sideCol(l.u.side),s,a:l.a,str:l.str});else glyph(ty,p[0],p[1],l.hd,sideCol(l.u.side),s,l.a,l.str)}
   for(const{l,p}of pos)if(l.u.label)label(l.u.label,p[0],p[1]+s*1.5+6,l.a*.95,'#d8ccb4');
   for(const[n,x,y,type]of featLabels)label(n,x,y,.8,type==='river'||type==='lake'||type==='marsh'?'#8fb9dd':type==='wood'?'#9cc28a':type==='village'?'#e6d6b8':'#cdb48c',true);
   vignette();
@@ -639,16 +639,15 @@ function makeG3(){
   scene.add(new THREE.AmbientLight(0xffffff,.78));
   const sun=new THREE.DirectionalLight(0xfff1dc,.5);sun.position.set(-1,1.4,1.2);scene.add(sun);
   const tex=new THREE.CanvasTexture(cv);tex.minFilter=THREE.LinearFilter;tex.generateMipmaps=false;tex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
-  const mat=new THREE.MeshLambertMaterial({map:tex});
+  const gmat=new THREE.MeshLambertMaterial({map:tex});
   const ground=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({color:0x050608}));ground.position.z=-2;scene.add(ground);
   let mesh=null,SX=0,SY=0,lastKey='';
-  const sprites=[],stex=new Map();
   function resize(){
     renderer.setPixelRatio(Math.min(2,devicePixelRatio||1));renderer.setSize(W,H,false);
     camera.aspect=W/H;
     SX=Math.max(60,Math.round(Math.min(180,W/7)));SY=Math.max(40,Math.round(SX*H/W));
     if(mesh){scene.remove(mesh);mesh.geometry.dispose()}
-    mesh=new THREE.Mesh(new THREE.PlaneGeometry(W,H,SX,SY),mat);scene.add(mesh);
+    mesh=new THREE.Mesh(new THREE.PlaneGeometry(W,H,SX,SY),gmat);scene.add(mesh);
     ground.scale.set(W*8,H*8,1);lastKey='';
   }
   function heights(P){
@@ -674,13 +673,74 @@ function makeG3(){
     const z=(a,b)=>pos.getZ(b*row+a);
     return z(ix,iy)*(1-fx)*(1-fy)+z(ix+1,iy)*fx*(1-fy)+z(ix,iy+1)*(1-fx)*fy+z(ix+1,iy+1)*fx*fy;
   }
-  function spriteTex(u){
-    const n=u.type==='infantry'?clamp(Math.round(2+5*u.str),2,7):u.type==='cavalry'?clamp(Math.round(1+3*u.str),1,4):u.type==='artillery'?clamp(Math.round(1+2*u.str),1,3):0;
-    const hd=Math.round(((u.hd%360)+360)%360/30)*30,key=[u.type,u.col,n,hd].join('|');
-    let t=stex.get(key);if(t)return t;
-    const c=document.createElement('canvas');c.width=c.height=192;const g=c.getContext('2d');
-    const keep=cx;cx=g;try{glyph(u.type,96,120,hd,u.col,44,1,u.str)}finally{cx=keep}
-    t=new THREE.CanvasTexture(c);t.minFilter=THREE.LinearFilter;t.generateMipmaps=false;stex.set(key,t);return t;
+  /* ----- 3D unit models (built facing north = +y, z up, size 1 = one glyph unit) ----- */
+  const mats=new Map(),geo={};
+  const mat=(c,o)=>{const k=c+'|'+(o||1);let m=mats.get(k);if(!m){m=new THREE.MeshLambertMaterial({color:c,transparent:!!o,opacity:o||1});mats.set(k,m)}return m};
+  const up=g=>{g.rotateX(Math.PI/2);return g};
+  geo.body=up(new THREE.CylinderGeometry(.12,.15,.42,8));geo.head=new THREE.SphereGeometry(.1,10,8);geo.leg=new THREE.BoxGeometry(.07,.07,.3);
+  geo.spear=up(new THREE.CylinderGeometry(.015,.015,1.05,5));geo.helm=new THREE.ConeGeometry(.11,.12,8).rotateX(Math.PI/2);
+  geo.hbody=new THREE.BoxGeometry(.24,.7,.26);geo.hneck=new THREE.BoxGeometry(.14,.16,.36);geo.hhead=new THREE.BoxGeometry(.12,.28,.13);geo.hleg=new THREE.BoxGeometry(.06,.06,.42);
+  geo.barrel=new THREE.CylinderGeometry(.06,.08,.75,10);geo.wheel=new THREE.CylinderGeometry(.21,.21,.05,14).rotateZ(Math.PI/2);geo.trail=new THREE.BoxGeometry(.08,.6,.06);
+  geo.mast=up(new THREE.CylinderGeometry(.025,.035,1.7,6));geo.yard=new THREE.CylinderGeometry(.015,.015,.75,5).rotateZ(Math.PI/2);
+  geo.pole=up(new THREE.CylinderGeometry(.025,.025,1.7,6));geo.flag=new THREE.PlaneGeometry(.75,.45).rotateX(Math.PI/2);
+  geo.tent=new THREE.ConeGeometry(.38,.55,4).rotateX(Math.PI/2);geo.plate=new THREE.BoxGeometry(1,.6,.03);geo.shadow=new THREE.CircleGeometry(.5,20);
+  { const sh=new THREE.Shape();sh.moveTo(0,1.15);sh.quadraticCurveTo(.34,.55,.3,-.95);sh.lineTo(-.3,-.95);sh.quadraticCurveTo(-.34,.55,0,1.15);
+    geo.hull=new THREE.ExtrudeGeometry(sh,{depth:.32,bevelEnabled:false});geo.deck=new THREE.ShapeGeometry(sh);
+    geo.sailL=new THREE.PlaneGeometry(.7,.55).rotateX(Math.PI/2);geo.sailS=new THREE.PlaneGeometry(.55,.42).rotateX(Math.PI/2) }
+  const BONE=0xefe5d0,SKIN=0xe6d6b8,DARK=0x2a2622,WOOD=0x6b4a30,HORSE=0x7a5a3c,IRON=0x2b2b2b;
+  const shadowMat=new THREE.MeshBasicMaterial({color:0,transparent:true,opacity:.32,depthWrite:false});
+  const sailMat=new THREE.MeshLambertMaterial({color:0xf2ead8,side:THREE.DoubleSide});
+  function add(g,geom,m,x,y,z,rx,ry,rz){const o=new THREE.Mesh(geom,m);o.position.set(x,y,z);if(rx)o.rotation.x=rx;if(ry)o.rotation.y=ry;if(rz)o.rotation.z=rz;g.add(o);return o}
+  function soldier(g,x,y,col){
+    add(g,geo.leg,mat(DARK),x-.05,y,.15);add(g,geo.leg,mat(DARK),x+.05,y,.15);
+    add(g,geo.body,mat(col),x,y,.5);add(g,geo.head,mat(SKIN),x,y,.8);add(g,geo.helm,mat(IRON),x,y,.9);
+    add(g,geo.spear,mat(BONE),x+.19,y+.02,.62);
+  }
+  function horse(g,x,y,col){
+    add(g,geo.hbody,mat(HORSE),x,y,.5);add(g,geo.hneck,mat(HORSE),x,y+.36,.68,-.5);add(g,geo.hhead,mat(HORSE),x,y+.48,.86,.9);
+    for(const[lx,ly]of[[-.08,.26],[.08,.26],[-.08,-.26],[.08,-.26]])add(g,geo.hleg,mat(DARK),x+lx,y+ly,.21);
+    add(g,geo.body,mat(col),x,y-.04,.86);add(g,geo.head,mat(SKIN),x,y-.04,1.14);add(g,geo.helm,mat(IRON),x,y-.04,1.24);
+    add(g,geo.spear,mat(BONE),x+.14,y+.25,1.05,-.9);
+  }
+  function cannon(g,x,y,col){
+    add(g,geo.barrel,mat(IRON),x,y+.1,.32,.25);add(g,geo.wheel,mat(WOOD),x-.17,y,.21);add(g,geo.wheel,mat(WOOD),x+.17,y,.21);
+    add(g,geo.trail,mat(col),x,y-.32,.12,-.25);
+  }
+  function ship(g,x,y,col,k){
+    const sg=new THREE.Group();sg.position.set(x,y,0);sg.scale.setScalar(k);g.add(sg);
+    add(sg,geo.hull,mat(WOOD),0,0,0);const dk=add(sg,geo.deck,mat(0x9a7b55),0,0,.33);
+    add(sg,new THREE.BoxGeometry(.62,1.6,.06),mat(col),0,0,.22);
+    for(const[my,h,sz]of[[.55,1,geo.sailS],[0,1.15,geo.sailL],[-.55,.95,geo.sailS]]){
+      add(sg,geo.mast,mat(WOOD),0,my,.33+.85);add(sg,geo.yard,mat(WOOD),0,my,.33+h+.3);add(sg,sz,sailMat,0,my+.02,.33+h);
+    }
+    add(sg,geo.flag,mat(col),.22,-.55,2.05).scale.set(.5,1,.5);
+  }
+  function buildUnit(u,n){
+    const g=new THREE.Group(),c=new THREE.Color(u.col).getHex();
+    const sh=add(g,geo.shadow,shadowMat,0,0,.02);
+    if(u.type==='ship'){ship(g,0,0,c,1);sh.scale.set(.9,2.2,1)}
+    else if(u.type==='fleet'){ship(g,-.75,-.4,c,.7);ship(g,0,.45,c,.7);ship(g,.75,-.4,c,.7);sh.scale.set(2.6,2.4,1)}
+    else if(u.type==='army'){add(g,geo.pole,mat(BONE),0,0,.85);add(g,geo.flag,mat(c),.38,0,1.45);soldier(g,-.35,-.15,c);soldier(g,.3,-.2,c);sh.scale.set(1.6,1,1)}
+    else if(u.type==='camp'){for(const[x,y,k]of[[-.45,0,.85],[.45,.05,.9],[0,.4,1]])add(g,geo.tent,mat(c),x,y,.27*k).scale.setScalar(k);sh.scale.set(1.8,1.4,1)}
+    else{
+      const sp=u.type==='infantry'?.36:.8,rows=u.type==='infantry'?2:1,cols=Math.ceil(n/rows),w=cols*sp+.4;
+      add(g,geo.plate,mat(c,.45),0,0,.03).scale.set(w,rows===2?.95:.75,1);sh.scale.set(w*1.05,1.3,1);
+      for(let i=0;i<n;i++){const r=rows===2?i%2:0,ci=rows===2?Math.floor(i/2):i,x=(ci-(cols-1)/2)*sp+(r?sp*.5:0),y=r?-.42:0;
+        if(u.type==='infantry')soldier(g,x,y,c);else if(u.type==='cavalry')horse(g,x,y,c);else cannon(g,x,y,c)}
+    }
+    return g;
+  }
+  const live=new Map();
+  function units3d(stand){
+    const seen=new Set();
+    for(const u of stand){
+      const n=u.type==='infantry'?clamp(Math.round(2+5*u.str),2,7):u.type==='cavalry'?clamp(Math.round(1+3*u.str),1,4):u.type==='artillery'?clamp(Math.round(1+2*u.str),1,3):1;
+      const key=[u.id,u.type,u.col,n].join('|');seen.add(key);
+      let g=live.get(key);if(!g){g=buildUnit(u,n);scene.add(g);live.set(key,g)}
+      const k=u.s*1.85*clamp(u.a,0,1);g.visible=k>.05;g.scale.setScalar(Math.max(k,.001));
+      g.position.set(u.x-W/2,H/2-u.y,heightAt(u.x,u.y));g.rotation.z=-u.hd*Math.PI/180;
+    }
+    for(const[k,g]of live)if(!seen.has(k)){scene.remove(g);live.delete(k)}
   }
   function render(P,stand,now){
     view.tilt+=(view.want.tilt-view.tilt)*.12;view.az+=(view.want.az-view.az)*.12;
@@ -690,17 +750,11 @@ function makeG3(){
     camera.position.set(T.x+d*Math.sin(th)*Math.sin(ph),T.y-d*Math.sin(th)*Math.cos(ph),d*Math.cos(th));
     camera.up.set(-Math.sin(ph),Math.cos(ph),0);camera.lookAt(T);
     camera.setViewOffset(W,H,0,H/2-ty,W,H);camera.updateProjectionMatrix();
-    while(sprites.length<stand.length){const sp=new THREE.Sprite(new THREE.SpriteMaterial({transparent:true,depthWrite:false}));sp.center.set(.5,(192-120)/192);scene.add(sp);sprites.push(sp)}
-    sprites.forEach((sp,i)=>{
-      const u=stand[i];if(!u){sp.visible=false;return}
-      sp.visible=true;const m=sp.material,t=spriteTex(u);if(m.map!==t){m.map=t;m.needsUpdate=true}
-      m.opacity=u.a;const k=192*u.s*1.35/44;sp.scale.set(k,k,1);
-      sp.position.set(u.x-W/2,H/2-u.y,heightAt(u.x,u.y)+.5);sp.renderOrder=Math.round(u.y);
-    });
+    units3d(stand);
     renderer.render(scene,camera);
   }
   resize();
-  return{render,resize};
+  return{render,resize,is3d:true};
 }
 G3=makeG3();
 if(!G3){const c2=glc.getContext('2d');if(c2){/* WebGL missing: show the flat map instead */G3={render(){c2.setTransform(1,0,0,1,0,0);glc.width=cv.width;glc.height=cv.height;c2.drawImage(cv,0,0)},resize(){}}}}
