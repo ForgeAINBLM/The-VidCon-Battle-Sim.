@@ -2,6 +2,22 @@ import json, runpy
 g = runpy.run_path(__import__('os').path.join(__import__('os').path.dirname(__file__),'seed.py'))  # traf, rome (also writes old seeds.json; overwritten below)
 import lib, b1, b2, b3, b4, e1, e2, e3
 ents = [g['traf'], g['rome']] + lib.ENTRIES
+import terrain
+missing=[]
+for d in ents:
+    if d['kind']=='battle':
+        d['features']=terrain.T.get(d['name'],[])
+        if d['name'] not in terrain.T: missing.append(d['name'])
+print('no terrain:',missing)
+import terr_fix
+for d in ents:
+    ov=terr_fix.OV.get(d['name'],{})
+    for i,sc in enumerate(d['scenes']):
+        if i in ov:
+            sc['territory']=[dict(side=s,countries=list(full),partial=[],areas=[terr_fix.R[n] for n in regs]) for s,full,regs in ov[i]]
+        left=[t for t in sc.get('territory',[]) if t.get('partial')]
+        if left: print('STILL PARTIAL:',d['name'],i,[t['partial'] for t in left])
+
 ids = {f['id'] for f in json.load(open(__import__('os').path.join(__import__('os').path.dirname(__file__),'..','public','world.json')))['features']}
 def slug(s):
     import re, unicodedata
