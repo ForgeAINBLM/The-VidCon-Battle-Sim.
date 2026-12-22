@@ -19,6 +19,8 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:1px solid var(-
 #gl.drag{cursor:grabbing}
 .layer{position:fixed;inset:0;display:flex;flex-direction:column;opacity:0;pointer-events:none;transition:opacity .9s ease}
 .layer.on{opacity:1;pointer-events:auto}
+.layer:not(.on),.layer:not(.on) *{pointer-events:none!important}
+.layer:not(.on) a,.layer:not(.on) button,.layer:not(.on) input{visibility:hidden}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -502,7 +504,7 @@ $('prev').onclick=()=>{closeBrief();go(si-1)};
 $('next').onclick=()=>{if($('brief').classList.contains('on')){$('begin').click();return}if(si<E.scenes.length-1)go(si+1);else finish()};
 $('play').onclick=()=>{if($('brief').classList.contains('on')){$('begin').click();return}if($('end').classList.contains('on')){go(0);setPlaying(true);return}setPlaying(!playing)};
 $('replay').onclick=()=>{playing=true;setPlaying(true);go(0)};
-const home=()=>{closeBrief();mode='home';E=null;advAt=0;if(abort)abort.abort();show('home');setTimeout(()=>$('q').focus(),300)};
+const home=()=>{closeBrief();$('end').classList.remove('on');mode='home';E=null;advAt=0;if(abort)abort.abort();show('home');setTimeout(()=>$('q').focus(),300)};
 $('newb').onclick=home;$('new2').onclick=home;$('back1').onclick=home;
 addEventListener('keydown',e=>{if(mode!=='play'||e.target.tagName==='INPUT')return;if(e.key==='ArrowRight')$('next').click();if(e.key==='ArrowLeft')$('prev').click();if(e.key===' '){e.preventDefault();$('play').click()}});
 
