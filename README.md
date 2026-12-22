@@ -18,3 +18,6 @@ Open `/admin` on the site. On the first visit you choose the admin password (or 
 - `public/` — the app: `index.html`, `admin.html` (requests board), `world.json` (map), `seeds.json` (starter entries), `prompt.txt` (research instructions)
 - `src/index.js` — API: `GET /api/entries` (library), `POST /api/research` (research, save, return; 6 per visitor per hour — or log a request when there is no API key), `/api/admin/*` (requests board)
 - `schema.sql` — database tables (already applied)
+
+## Library
+`public/seeds.json` holds the built-in library (20 battles, 15 empires). It is generated from the Python files in `tools/` with `python3 tools/build.py`.
