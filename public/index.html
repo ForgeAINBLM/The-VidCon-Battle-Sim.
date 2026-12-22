@@ -232,7 +232,7 @@ function show(id){for(const s of ['home','load','msg','hud'])$(s).classList.togg
 function clean(d){
   if(!d||d.found===false)return null;
   const kind=d.kind==='empire'?'empire':'battle';
-  const sides=(Array.isArray(d.sides)?d.sides:[]).slice(0,6).map((s,i)=>({
+  const sides=(Array.isArray(d.sides)?d.sides:[]).slice(0,16).map((s,i)=>({
     id:str(s.id||('s'+i),24),name:str(s.name,60)||('Side '+(i+1)),leader:str(s.leader,60),
     color:/^#[0-9a-f]{6}$/i.test(s.color)?s.color:PAL[i%PAL.length],strength:str(s.strength,180),losses:str(s.losses,220),aim:str(s.aim,220)}));
   if(!sides.length)sides.push({id:'a',name:str(d.name,60),leader:'',color:PAL[0]});
@@ -241,7 +241,7 @@ function clean(d){
   const view=(v,f)=>v&&Number.isFinite(+v.lat)&&Number.isFinite(+v.lon)?{lat:clamp(+v.lat,-80,80),lon:((+v.lon+540)%360)-180,span:clamp(num(v.span_km??v.span,f.span),2,20000)}:f;
   const v0=view(d.view,{lat:30,lon:20,span:kind==='empire'?6000:40});
   let last=v0;
-  const scenes=(Array.isArray(d.scenes)?d.scenes:[]).slice(0,20).map(s=>{
+  const scenes=(Array.isArray(d.scenes)?d.scenes:[]).slice(0,60).map(s=>{
     const v=view(s.view,last);last=v;
     return{clock:str(s.clock,24),place:str(s.place,70),caption:str(s.caption,520),view:v,facts:(Array.isArray(s.facts)?s.facts:[]).map(f=>str(f,170)).filter(Boolean).slice(0,4),
       units:(Array.isArray(s.units)?s.units:[]).slice(0,40).map((u,i)=>({
@@ -284,6 +284,10 @@ function fitCam(v,sc){
   for(const u of sc.units)pts.push([u.lon,u.lat]);
   for(const a of sc.arrows){pts.push([a.from[1],a.from[0]]);pts.push([a.to[1],a.to[0]])}
   if(!pts.length)return v;
+  // only units near the intended view count; far-off ones may stay off screen so close-ups stay close
+  {const P0=proj(v,true),mx=W*.1,my=(bandB-bandT)*.12;
+   const near=pts.filter(q=>{const p=P0(q);return p&&p[0]>-mx&&p[0]<W+mx&&p[1]>bandT-my&&p[1]<bandB+my});
+   pts.length=0;pts.push(...near);if(!pts.length)return v;}
   let c={...v};
   for(let it=0;it<3;it++){
     const P=proj(c,true);
@@ -642,6 +646,9 @@ function go(i,first){
   tm.textContent='';tm.classList.toggle('long',!m&&sc.clock.length>9);
   if(m){tm.append(m[1].padStart(2,'0'));const c=document.createElement('span');c.className='c';c.textContent=':';tm.append(c,m[2])}else tm.textContent=sc.clock;
   $('loc').textContent=sc.place;
+  { const used=new Set([...sc.units.map(u=>u.side),...sc.arrows.map(a=>a.side),...sc.territory.filter(t=>t.full.length||t.areas.length||t.part.length).map(t=>t.side)]);
+    const box=$('sides');box.textContent='';
+    for(const s of E.sides){if(used.size&&!used.has(s.id))continue;const sp=document.createElement('span');sp.textContent=s.name+(s.leader&&s.leader.length<60?' — '+s.leader:'');const i=document.createElement('i');i.style.background=s.color;sp.prepend(i);box.append(sp)} }
   const line=$('line');line.textContent='';
   const words=sc.caption.split(' ');
   words.forEach((w,k)=>{const s=document.createElement('span');s.className='w';s.textContent=w+(k<words.length-1?' ':'');line.append(s);setTimeout(()=>s.classList.add('on'),400+k*70)});

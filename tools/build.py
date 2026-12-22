@@ -1,7 +1,13 @@
+import os
+HERE=os.path.dirname(os.path.abspath(__file__))
+import sys; sys.path.insert(0,HERE)
 import json, runpy
-g = runpy.run_path(__import__('os').path.join(__import__('os').path.dirname(__file__),'seed.py'))  # traf, rome (also writes old seeds.json; overwritten below)
-import lib, b1, b2, b3, b4, e1, e2, e3
-ents = [g['traf'], g['rome']] + lib.ENTRIES
+g = runpy.run_path(os.path.join(HERE,'seed.py'))  # traf, rome (also writes old seeds.json; overwritten below)
+import lib, b1, b2, b3, b4, e1, e2, e3, x_trafalgar, x_ottoman
+_all = [g['traf'], g['rome']] + lib.ENTRIES
+_by = {}
+for d in _all: _by[d['name']] = d  # later (expanded) versions replace earlier ones
+ents = list(_by.values())
 import terrain
 missing=[]
 for d in ents:
@@ -13,12 +19,16 @@ import terr_fix
 for d in ents:
     ov=terr_fix.OV.get(d['name'],{})
     for i,sc in enumerate(d['scenes']):
+        for t in sc.get('territory',[]):
+            regs=[n for n in t.get('partial',[]) if n in terr_fix.R]
+            if regs:
+                t['areas']=[terr_fix.R[n] for n in regs]; t['partial']=[n for n in t['partial'] if n not in terr_fix.R]
         if i in ov:
             sc['territory']=[dict(side=s,countries=list(full),partial=[],areas=[terr_fix.R[n] for n in regs]) for s,full,regs in ov[i]]
         left=[t for t in sc.get('territory',[]) if t.get('partial')]
         if left: print('STILL PARTIAL:',d['name'],i,[t['partial'] for t in left])
 
-ids = {f['id'] for f in json.load(open(__import__('os').path.join(__import__('os').path.dirname(__file__),'..','public','world.json')))['features']}
+ids = {f['id'] for f in json.load(open(os.path.join(HERE,'..','public','world.json')))['features']}
 def slug(s):
     import re, unicodedata
     s = unicodedata.normalize('NFD', s.lower()); s = ''.join(c for c in s if unicodedata.category(c) != 'Mn')
@@ -37,6 +47,6 @@ for d in ents:
             if a['side'] not in sid: problems.append((d['name'], i, 'arrowside', a['label']))
         if len(sc['caption'].split()) > 75: problems.append((d['name'], i, 'longcap', len(sc['caption'].split())))
     out.append(dict(id=slug(d['name']), name=d['name'], kind=d['kind'], aliases=d['aliases'], json=json.dumps(d, ensure_ascii=False, separators=(',', ':'))))
-json.dump(out, open(__import__('os').path.join(__import__('os').path.dirname(__file__),'..','public','seeds.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
+json.dump(out, open(os.path.join(HERE,'..','public','seeds.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
 print(len(out), 'entries;', sum(e['kind'] == 'battle' for e in out), 'battles,', sum(e['kind'] == 'empire' for e in out), 'empires')
 print('problems:', problems)

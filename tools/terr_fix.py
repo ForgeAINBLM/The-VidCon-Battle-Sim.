@@ -199,16 +199,6 @@ OV = {
  7:[("rome",["IT","SM","VA","MT","FR","MC","ES","PT","AD","BE","LU","CH","AT","SI","HR","TN"],["britannia","rhine_left","pannonia","dalmatia","mauretania_coast","tripolitania"]),("east",["GR","MK","AL","BG","RS","ME","XK","TR","CY","SY","LB","IL","PS","JO","EG"],["cyrenaica"]),("pers",["IR"],["iraq_south"])],
  8:[("germ",["IT","SM","VA","ES","PT","TN","FR"],["numidia_coast","noricum_raetia"]),("east",["GR","MK","AL","BG","RS","ME","XK","TR","CY","SY","LB","IL","PS","JO","EG"],["cyrenaica"]),("pers",["IR"],["iraq_south"])],
  9:[("ott",["TR","BG","MK","XK"],["greece_north","serbia_south","albania_south"]),("east",[],["morea"])]},
-"Ottoman Empire": {
- 0:[("ott",[],["sogut"]),("byz",["GR"],["nw_anatolia_byz","thrace"])],
- 1:[("ott",["BG","MK"],["anatolia_ott_1389","thrace","serbia_south","albania_south","greece_ott_1389"]),("byz",[],["constantinople_area","morea"])],
- 2:[("ott",["TR","BG","MK","XK"],["greece_north","serbia_south","albania_south"])],
- 3:[("ott",["TR","BG","MK","GR","AL","RS","XK","SY","LB","IL","PS","EG","CY","JO","BA"],["hejaz"]),("saf",["IR","AZ","AM"],["iraq_south"])],
- 4:[("ott",["TR","BG","MK","GR","AL","RS","XK","ME","BA","SY","LB","IL","PS","EG","CY","IQ","LY","DZ","TN","JO","RO","MD"],["ottoman_hungary","hejaz","slavonia","yemen_coast","crimea_coast"]),("hab",["AT","CZ","SI"],["royal_hungary","croatia_hab"])],
- 5:[("ott",["TR","BG","MK","GR","AL","RS","XK","ME","BA","SY","LB","IL","PS","EG","CY","IQ","LY","DZ","TN","RO","MD","JO"],["ottoman_hungary_1683","hejaz","slavonia","crimea_coast"]),("hab",["AT","CZ","SI"],["royal_hungary_1683","croatia_hab"])],
- 6:[("ott",["TR","SY","LB","IL","PS","JO","IQ","CY","AL","MK","XK","LY","BG","BA"],["thessaly_epirus","hejaz","yemen_coast"]),("rus",["UA","MD","GE","AM","AZ"],[])],
- 7:[("ott",["TR","SY","LB","IQ","PS","IL","JO"],["hejaz","yemen_coast"])],
- 8:[("ott",["TR"],[])]},
 "Mongol Empire": {
  1:[("mon",["MN"],["inner_mongolia","north_china_jin"])],
  2:[("mon",["MN","KZ","UZ","TM","KG","TJ"],["inner_mongolia","north_china_jin","xinjiang","afghan_north","khorasan"])],
