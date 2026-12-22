@@ -576,6 +576,7 @@ async function research(q){
   if(API){
     let r;
     try{r=await API.research(q,sig)}catch(e){done();if(sig.aborted)return;
+      if(e&&e.code==='requested'){notFound('It isn’t in the library yet. Your request has been sent to the admin so it can be added. Check back soon.');return}
       if(e&&e.code==='no_key'){notFound('It isn’t in the library yet, and researching new ones isn’t switched on for this site yet.');return}
       if(e&&e.code==='rate_limited'){notFound('Too many searches from here in the last hour. Try again later.');return}
       notFound('Something went wrong while researching. Try again.');return}
