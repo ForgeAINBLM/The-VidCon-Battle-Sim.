@@ -3,7 +3,7 @@ HERE=os.path.dirname(os.path.abspath(__file__))
 import sys; sys.path.insert(0,HERE)
 import json, runpy
 g = runpy.run_path(os.path.join(HERE,'seed.py'))  # traf, rome (also writes old seeds.json; overwritten below)
-import lib, b1, b2, b3, b4, e1, e2, e3, x_trafalgar, x_ottoman
+import lib, b1, b2, b3, b4, e1, e2, e3, x_trafalgar, x_ottoman, x_waterloo
 _all = [g['traf'], g['rome']] + lib.ENTRIES
 _by = {}
 for d in _all: _by[d['name']] = d  # later (expanded) versions replace earlier ones

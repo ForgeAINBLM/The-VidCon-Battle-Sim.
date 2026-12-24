@@ -10,17 +10,27 @@ def S(id, name, leader, color, strength="", aim="", losses=""):
 def Sc(clock, place, caption, facts, view, moves=None, arrows=(), cities=None, terr=None):
     return dict(clock=clock, place=place, caption=caption, facts=facts, view=view, moves=moves or {}, arrows=arrows, cities=cities, terr=terr)
 
+def _u(u, st, emitted):
+    d = dict(id=u, side=st[0], type=st[1], label=st[2], lat=st[3], lon=st[4], heading=st[5], strength=st[6])
+    if len(st) > 7 and st[7] and u not in emitted:   # unit details (leader, men, fate) go out the first time it appears
+        d['info'] = st[7]; emitted.add(u)
+    return d
+
+def I(leader="", men="", fate="", note=""):
+    return {k: v for k, v in dict(leader=leader, men=men, fate=fate, note=note).items() if v}
+
 def _build(kind, name, aliases, subtitle, date, context, sides, units, scenes, key_facts, outcome, legacy, sources, terrain="", weather=""):
     state = {k: list(v) for k, v in units.items()}  # id -> [side,type,label,lat,lon,hd,s]
     order = list(units.keys())
     cities = []
     out = []
+    emitted = set()
     for sc in scenes:
         for uid, m in sc['moves'].items():
             if m is None:
                 state.pop(uid, None); continue
             if isinstance(m[0], str):          # new unit: full spec
-                state[uid] = list(m)
+                state[uid] = list(m); emitted.discard(uid)
                 if uid not in order: order.append(uid)
                 continue
             st = state[uid]
@@ -34,7 +44,7 @@ def _build(kind, name, aliases, subtitle, date, context, sides, units, scenes, k
         out.append(dict(
             clock=sc['clock'], place=sc['place'], caption=sc['caption'], facts=sc['facts'],
             view=dict(lat=lat, lon=lon, span_km=span),
-            units=[dict(id=u, side=state[u][0], type=state[u][1], label=state[u][2], lat=state[u][3], lon=state[u][4], heading=state[u][5], strength=state[u][6]) for u in order if u in state],
+            units=[_u(u, state[u], emitted) for u in order if u in state],
             arrows=[{"side": a[0], "from": list(a[1]), "to": list(a[2]), "label": a[3]} for a in sc['arrows']],
             territory=[dict(side=t[0], countries=t[1], partial=t[2] if len(t) > 2 else []) for t in (sc['terr'] or [])],
             cities=cities))

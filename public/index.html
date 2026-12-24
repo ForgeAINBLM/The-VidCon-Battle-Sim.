@@ -492,6 +492,8 @@ function drawFeatures(P,alpha){
   featLabels=[];
   if(!E||!E.features||!E.features.length)return;
   const fs=E.features,order=['land','field','lake','marsh','wood','hill','ridge','river','road','wall','village'];
+  // the battlefield's woods, farms and roads only matter close up: fade them out on the wider strategic maps
+  const sp=cam.span/zoom,fade=clamp((40-sp)/25,0,1);if(fade<=0)return;alpha*=fade;
   cx.save();cx.globalAlpha=alpha;cx.lineJoin='round';cx.lineCap='round';
   const line=f=>{cx.beginPath();let st=false;for(const q of f.points){const p=P([q[1],q[0]]);if(!p)continue;st?cx.lineTo(p[0],p[1]):cx.moveTo(p[0],p[1]);st=true}return st};
   const mid=f=>{const q=f.points[Math.floor(f.points.length/2)];return P([q[1],q[0]])};
@@ -844,6 +846,7 @@ function makeG3(){
     lx.setTransform(dpr,0,0,dpr,0,0);lx.clearRect(0,0,W,H);
     if(!LQ.length)return;
     const bx=[],bottom=mode==='play'?bandB+4:H;
+    {const t=$('ttl').getBoundingClientRect();if(t.width>0&&t.bottom>0)bx.push({x:t.left-6,y:t.top-4,w:t.width+12,h:t.height+8})}  // keep labels off the title and legend panel
     LQ.sort((a,b)=>b.pr-a.pr);
     lx.textAlign='center';lx.textBaseline='middle';lx.lineJoin='round';
     for(const q of LQ){
