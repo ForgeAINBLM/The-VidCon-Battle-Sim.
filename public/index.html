@@ -17,6 +17,16 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 button:focus-visible,input:focus-visible,a:focus-visible{outline:1px solid var(--brass);outline-offset:4px}
 #gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
 #gl.drag{cursor:grabbing}
+#lbl{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+#nav{position:absolute;right:max(10px,env(safe-area-inset-right,0px));top:50%;transform:translateY(-50%);display:none;flex-direction:column;gap:4px;pointer-events:auto;z-index:2}
+#hud.on #nav.show{display:flex}
+#nav button{width:38px;height:38px;padding:0;display:grid;place-items:center;border:1px solid var(--rule);border-radius:10px;background:rgba(5,6,8,.72);color:var(--dim);font:500 17px/1 "IBM Plex Mono",monospace;backdrop-filter:blur(4px)}
+#nav button:hover{color:var(--bone);border-color:var(--brass)}
+#nav hr{border:0;height:6px;margin:0}
+@media(max-width:600px){#nav{top:calc(env(safe-area-inset-top,0px) + 66px);transform:none;gap:6px}#nav button{width:36px;height:36px}#nav hr,#nav #nrl,#nav #nrr,#nav #ntu,#nav #ntd{display:none}}
+#pivot{position:fixed;width:22px;height:22px;margin:-11px 0 0 -11px;border:1.5px solid var(--brass);border-radius:50%;pointer-events:none;opacity:0;transition:opacity .25s;left:50%;top:50%}
+#pivot::after{content:"";position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;background:var(--brass);border-radius:50%}
+#pivot.on{opacity:.9}
 .layer{position:fixed;inset:0;display:flex;flex-direction:column;opacity:0;pointer-events:none;transition:opacity .9s ease}
 .layer.on{opacity:1;pointer-events:auto}
 .layer:not(.on),.layer:not(.on) *{pointer-events:none!important}
@@ -25,7 +35,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:1px solid var(-
 </style>
 </head>
 <body>
-<canvas id="gl"></canvas>
+<canvas id="gl"></canvas><canvas id="lbl"></canvas><div id="pivot"></div>
 
 <style>
 #home{justify-content:flex-start;align-items:center;overflow-y:auto;padding:calc(env(safe-area-inset-top,0px) + 24px) 20px calc(env(safe-area-inset-bottom,0px) + 24px);background:radial-gradient(ellipse at 50% 45%,rgba(5,6,8,.35),rgba(5,6,8,.88) 70%)}
@@ -163,6 +173,17 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:1px solid var(-
     <button id="view3d" type="button">Flat view</button>
     <button id="newb" type="button">New search</button>
   </div>
+  <div id="nav" aria-label="Map controls">
+    <button type="button" id="nzi" title="Zoom in" aria-label="Zoom in">+</button>
+    <button type="button" id="nzo" title="Zoom out" aria-label="Zoom out">&minus;</button>
+    <hr>
+    <button type="button" id="nrl" title="Rotate left" aria-label="Rotate left">&#8634;</button>
+    <button type="button" id="nrr" title="Rotate right" aria-label="Rotate right">&#8635;</button>
+    <button type="button" id="ntu" title="Tilt more" aria-label="Tilt more">&#9651;</button>
+    <button type="button" id="ntd" title="Tilt less" aria-label="Tilt less">&#9661;</button>
+    <hr>
+    <button type="button" id="nrs" title="Reset view (north up)" aria-label="Reset view"><svg id="ncmp" width="18" height="18" viewBox="-9 -9 18 18"><path d="M0-8 4 1H-4z" fill="#d2a55a"/><path d="M0 8 4-1H-4z" fill="currentColor" opacity=".55"/></svg></button>
+  </div>
   <div id="ttl"><b id="ttln"></b><small id="ttld"></small><div id="sides"></div></div>
   <div id="brief"><div class="card">
     <div class="dt" id="bdt"></div>
@@ -201,7 +222,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:1px solid var(-
 const $=id=>document.getElementById(id);
 const glc=$('gl');
 const cv=document.createElement('canvas');let cx=cv.getContext('2d'),G3=null;  // the 2D map is painted here, then used as a texture on the 3D landscape
-let W=0,H=0,DPR=1;
+let W=0,H=0,DPR=1,MG=0;   // MG: extra map painted beyond each screen edge, so a rotated 3D view has no bare corners
 const PAL=['#c8463a','#4f86c6','#d2a55a','#6fae73','#a275c9','#d9824b'];
 const TYPES=['ship','fleet','infantry','cavalry','artillery','army','camp'];
 const FT=['land','river','road','ridge','wood','marsh','lake','hill','village','field','wall'];
@@ -214,7 +235,7 @@ let landIdx=null;const tiles=new Map();
 fetch('land/index.json').then(r=>r.json()).then(a=>{landIdx=new Set(a)}).catch(()=>{landIdx=new Set()});
 function hiresLand(P){
   if(!landIdx)return null;
-  const c=[P.invert([0,0]),P.invert([W,0]),P.invert([0,H]),P.invert([W,H])].filter(Boolean);
+  const c=[P.invert([-MG,-MG]),P.invert([W+MG,-MG]),P.invert([-MG,H+MG]),P.invert([W+MG,H+MG])].filter(Boolean);
   if(c.length<4)return null;
   const lo0=Math.min(...c.map(q=>q[0])),lo1=Math.max(...c.map(q=>q[0])),la0=Math.min(...c.map(q=>q[1])),la1=Math.max(...c.map(q=>q[1]));
   const out=[];let waiting=false;
@@ -335,7 +356,7 @@ function lerpCam(a,b,t){
 }
 
 /* ---------- drawing ---------- */
-function resize(){DPR=Math.min(1.5,devicePixelRatio||1);W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;cx.setTransform(DPR,0,0,DPR,0,0);if(G3)G3.resize()}
+function resize(){W=innerWidth;H=innerHeight;MG=window.THREE?Math.round(Math.max(W,H)*.22):0;DPR=Math.min(MG?1.25:1.5,devicePixelRatio||1);cv.width=Math.round((W+2*MG)*DPR);cv.height=Math.round((H+2*MG)*DPR);cx.setTransform(DPR,0,0,DPR,MG*DPR,MG*DPR);if(G3)G3.resize()}
 addEventListener('resize',()=>{resize();if(mode==='play'&&E){updateBand();camB=fitCam(E.scenes[si].view,E.scenes[si]);camA=camB}});resize();
 
 const sideCol=id=>(E&&E.sides.find(s=>s.id===id)||{color:'#888'}).color;
@@ -373,11 +394,11 @@ function drawMap(P,t,cur,prev){
   const span0=cam.span/zoom,close=mode==='play'&&span0<300;
   const g=cx.createRadialGradient(W/2,bandMid(),0,W/2,bandMid(),Math.max(W,H)*.8);
   g.addColorStop(0,close?'#11283a':'#0f1c21');g.addColorStop(1,close?'#07121b':'#050608');
-  cx.fillStyle=g;cx.fillRect(0,0,W,H);
+  cx.fillStyle=g;cx.fillRect(-MG,-MG,W+2*MG,H+2*MG);
   // graticule
   const span=(cam.span/zoom);
   const step=span>6000?20:span>1500?10:span>400?2:span>80?.5:span>20?.1:.02;
-  const a0=P.invert([0,0]),a1=P.invert([W,H]);
+  const a0=P.invert([-MG,-MG]),a1=P.invert([W+MG,H+MG]);
   let ext=[[-180,-85],[180,85.01]];
   if(a0&&a1&&span<8000){const fl=v=>Math.floor(v/step)*step,ce=v=>Math.ceil(v/step)*step;
     ext=[[Math.max(-180,fl(a0[0])-step),Math.max(-85,fl(a1[1])-step)],[Math.min(180,ce(a1[0])+step),Math.min(85.01,ce(a0[1])+step)]]}
@@ -409,7 +430,7 @@ const layer=document.createElement('canvas'),lx=layer.getContext('2d');
 function paintSide(P,o,side,alpha){
   if(alpha<=.01||!world)return;
   if(layer.width!==cv.width||layer.height!==cv.height){layer.width=cv.width;layer.height=cv.height}
-  lx.setTransform(DPR,0,0,DPR,0,0);lx.clearRect(0,0,W,H);
+  lx.setTransform(DPR,0,0,DPR,MG*DPR,MG*DPR);lx.clearRect(-MG,-MG,W+2*MG,H+2*MG);
   const path=d3.geoPath(P,lx),col=sideCol(side),ids=new Set(o.full),pid=new Set(o.part);
   lx.fillStyle=col;
   for(const f of world)if(ids.has(f.id)){lx.beginPath();path(f);lx.fill()}
@@ -563,10 +584,12 @@ function drawArrow(P,a,t,col){
   const e=pts[pts.length-1],q=pts[pts.length-2],an=Math.atan2(e[1]-q[1],e[0]-q[0]);
   cx.translate(e[0],e[1]);cx.rotate(an);cx.beginPath();cx.moveTo(4,0);cx.lineTo(-11,-7);cx.lineTo(-7,0);cx.lineTo(-11,7);cx.closePath();cx.fillStyle=col;cx.fill();
   cx.restore();
-  if(a.label&&pr>.6){const u=.5,lx=(1-u)*(1-u)*p0[0]+2*u*(1-u)*mx+u*u*p1[0],ly=(1-u)*(1-u)*p0[1]+2*u*(1-u)*my+u*u*p1[1];label(a.label,lx,ly-10,(pr-.6)/.4,col,true)}
+  if(a.label&&pr>.6){const u=.5,lx=(1-u)*(1-u)*p0[0]+2*u*(1-u)*mx+u*u*p1[0],ly=(1-u)*(1-u)*p0[1]+2*u*(1-u)*my+u*u*p1[1];(G3&&G3.is3d?label(a.label,lx,ly,(pr-.6)/.4,col,true,{dy:-10,pr:2}):label(a.label,lx,ly-10,(pr-.6)/.4,col,true))}
 }
-let boxes=[];
-function label(text,x,y,alpha,col,italic){
+let boxes=[],LQ=[];
+// In 3D, labels are not painted on the ground: they are queued and drawn upright, at a fixed size, on top of the 3D view.
+function label(text,x,y,alpha,col,italic,o){
+  if(G3&&G3.is3d){if(alpha>.02)LQ.push({text,x,y,alpha:clamp(alpha,0,1),col,italic,lift:o&&o.lift||0,dy:o&&o.dy!=null?o.dy:0,pr:o&&o.pr||0});return}
   cx.save();cx.globalAlpha=clamp(alpha,0,1);
   cx.font=italic?'italic 13px "Libre Caslon Text",Georgia,serif':'400 11px "IBM Plex Mono",monospace';
   const w=cx.measureText(text).width,b={x:x-w/2-3,y:y-9,w:w+6,h:14};
@@ -580,7 +603,7 @@ function label(text,x,y,alpha,col,italic){
 function frame(now){
   requestAnimationFrame(frame);
   if(!W)return;
-  boxes=[];
+  boxes=[];LQ=[];
   if(mode!=='play'||!E){
     cam={lat:28,lon:((now/400)%360)-180+0,span:15000};
     const P=proj(cam);drawMap(P,1,null,null);vignette();if(G3)G3.render(P,[],now);return;
@@ -588,12 +611,13 @@ function frame(now){
   const sc=E.scenes[si];
   const t=ease(clamp((now-sceneT)/1800,0,1));
   cam=lerpCam(camA,camB,t);
+  stepView();
   const P=proj(cam);
   drawMap(P,t,sc,prevScene);
   drawFeatures(P,clamp((now-E.t0)/1200,0,1));
   // cities
   const cm=new Map();if(prevScene)for(const c of prevScene.cities)cm.set(c.name,{c,a:1-t});for(const c of sc.cities)cm.set(c.name,{c,a:prevScene&&prevScene.cities.some(o=>o.name===c.name)?1:t});
-  for(const{c,a}of cm.values()){const p=P([c.lon,c.lat]);if(!p)continue;cx.save();cx.globalAlpha=a;cx.translate(p[0],p[1]);cx.rotate(Math.PI/4);cx.fillStyle='#efe5d0';cx.fillRect(-3,-3,6,6);cx.restore();label(c.name,p[0],p[1]+14,a,'#efe5d0',true)}
+  for(const{c,a}of cm.values()){const p=P([c.lon,c.lat]);if(!p)continue;cx.save();cx.globalAlpha=a;cx.translate(p[0],p[1]);cx.rotate(Math.PI/4);cx.fillStyle='#efe5d0';cx.fillRect(-3,-3,6,6);cx.restore();(G3&&G3.is3d?label(c.name,p[0],p[1],a,'#efe5d0',true,{dy:14,pr:1}):label(c.name,p[0],p[1]+14,a,'#efe5d0',true))}
   // arrows
   const at=clamp((now-sceneT-700)/1800,0,1);
   for(const a of sc.arrows)drawArrow(P,a,ease(at),sideCol(a.side));
@@ -612,7 +636,7 @@ function frame(now){
   const pos=list.map(l=>({l,p:P([l.lon,l.lat])})).filter(x=>x.p);
   const stand=[];
   for(const{l,p}of pos){const ty=l.u.type;if(G3&&G3.is3d)stand.push({id:l.u.id,type:ty,x:p[0],y:p[1],hd:l.hd,col:sideCol(l.u.side),s,a:l.a,str:l.str});else glyph(ty,p[0],p[1],l.hd,sideCol(l.u.side),s,l.a,l.str)}
-  for(const{l,p}of pos)if(l.u.label)label(l.u.label,p[0],p[1]+s*1.5+6,l.a*.95,'#d8ccb4');
+  for(const{l,p}of pos)if(l.u.label)G3&&G3.is3d?label(l.u.label,p[0],p[1],l.a*.95,'#efe5d0',false,{lift:s*(l.u.type==='ship'||l.u.type==='fleet'?3.6:2.3),dy:-9,pr:3}):label(l.u.label,p[0],p[1]+s*1.5+6,l.a*.95,'#d8ccb4');
   for(const[n,x,y,type]of featLabels)label(n,x,y,.8,type==='river'||type==='lake'||type==='marsh'?'#8fb9dd':type==='wood'?'#9cc28a':type==='village'?'#e6d6b8':'#cdb48c',true);
   vignette();
   if(G3)G3.render(P,stand,now);
@@ -624,8 +648,8 @@ requestAnimationFrame(frame);
 /* ---------- 3D view ---------- */
 function vignette(){
   // fade the map's edges into the background so the tilted landscape has no hard border
-  const m=Math.max(W,H)*.08;
-  for(const[x0,y0,x1,y1,rx,ry,rw,rh]of[[0,0,0,m,0,0,W,m],[0,H,0,H-m,0,H-m,W,m],[0,0,m,0,0,0,m,H],[W,0,W-m,0,W-m,0,m,H]]){
+  const m=Math.max(W,H)*.08,L=-MG,T=-MG,R=W+MG,B=H+MG,w=R-L,h=B-T;
+  for(const[x0,y0,x1,y1,rx,ry,rw,rh]of[[L,T,L,T+m,L,T,w,m],[L,B,L,B-m,L,B-m,w,m],[L,T,L+m,T,L,T,m,h],[R,T,R-m,T,R-m,T,m,h]]){
     const g=cx.createLinearGradient(x0,y0,x1,y1);g.addColorStop(0,'rgba(5,6,8,1)');g.addColorStop(1,'rgba(5,6,8,0)');cx.fillStyle=g;cx.fillRect(rx,ry,rw,rh);
   }
 }
@@ -645,9 +669,10 @@ function makeG3(){
   function resize(){
     renderer.setPixelRatio(Math.min(2,devicePixelRatio||1));renderer.setSize(W,H,false);
     camera.aspect=W/H;
-    SX=Math.max(60,Math.round(Math.min(180,W/7)));SY=Math.max(40,Math.round(SX*H/W));
+    const MW=W+2*MG,MH=H+2*MG;
+    SX=Math.max(70,Math.round(Math.min(230,MW/7)));SY=Math.max(45,Math.round(SX*MH/MW));
     if(mesh){scene.remove(mesh);mesh.geometry.dispose()}
-    mesh=new THREE.Mesh(new THREE.PlaneGeometry(W,H,SX,SY),gmat);scene.add(mesh);
+    mesh=new THREE.Mesh(new THREE.PlaneGeometry(MW,MH,SX,SY),gmat);scene.add(mesh);
     ground.scale.set(W*8,H*8,1);lastKey='';
   }
   function heights(P){
@@ -669,7 +694,7 @@ function makeG3(){
   function heightAt(x,y){
     // height of the landscape under a screen point (bilinear from the mesh grid)
     const pos=mesh.geometry.attributes.position;
-    const gx=clamp(x/W*SX,0,SX-1e-6),gy=clamp(y/H*SY,0,SY-1e-6),ix=Math.floor(gx),iy=Math.floor(gy),fx=gx-ix,fy=gy-iy,row=SX+1;
+    const gx=clamp((x+MG)/(W+2*MG)*SX,0,SX-1e-6),gy=clamp((y+MG)/(H+2*MG)*SY,0,SY-1e-6),ix=Math.floor(gx),iy=Math.floor(gy),fx=gx-ix,fy=gy-iy,row=SX+1;
     const z=(a,b)=>pos.getZ(b*row+a);
     return z(ix,iy)*(1-fx)*(1-fy)+z(ix+1,iy)*fx*(1-fy)+z(ix,iy+1)*(1-fx)*fy+z(ix+1,iy+1)*fx*fy;
   }
@@ -743,29 +768,128 @@ function makeG3(){
     for(const[k,g]of live)if(!seen.has(k)){scene.remove(g);live.delete(k)}
   }
   function render(P,stand,now){
-    view.tilt+=(view.want.tilt-view.tilt)*.12;view.az+=(view.want.az-view.az)*.12;
+    view.tilt+=(view.want.tilt-view.tilt)*.14;view.az+=(view.want.az-view.az)*.14;
     heights(P);tex.needsUpdate=true;
     const ty=mode==='play'?bandMid():H*.48,T=new THREE.Vector3(0,H/2-ty,0);
     const th=view.tilt*Math.PI/180,ph=view.az*Math.PI/180,d=(H/2)/Math.tan(camera.fov*Math.PI/360);
     camera.position.set(T.x+d*Math.sin(th)*Math.sin(ph),T.y-d*Math.sin(th)*Math.cos(ph),d*Math.cos(th));
     camera.up.set(-Math.sin(ph),Math.cos(ph),0);camera.lookAt(T);
     camera.setViewOffset(W,H,0,H/2-ty,W,H);camera.updateProjectionMatrix();
-    units3d(stand);
+    units3d(stand);cmp.style.transform='rotate('+(-view.az).toFixed(1)+'deg)';
     renderer.render(scene,camera);
+    drawLabels();
+  }
+  /* upright labels on top of the 3D view: always readable, never tilted or blurred */
+  const lc=$('lbl'),lx=lc.getContext('2d'),V=new THREE.Vector3(),cmp=$('ncmp');
+  function drawLabels(){
+    const dpr=Math.min(2,devicePixelRatio||1);
+    if(lc.width!==Math.round(W*dpr)||lc.height!==Math.round(H*dpr)){lc.width=Math.round(W*dpr);lc.height=Math.round(H*dpr)}
+    lx.setTransform(dpr,0,0,dpr,0,0);lx.clearRect(0,0,W,H);
+    if(!LQ.length)return;
+    const bx=[],bottom=mode==='play'?bandB+4:H;
+    LQ.sort((a,b)=>b.pr-a.pr);
+    lx.textAlign='center';lx.textBaseline='middle';lx.lineJoin='round';
+    for(const q of LQ){
+      V.set(q.x-W/2,H/2-q.y,(mesh?heightAt(q.x,q.y):0)+q.lift).project(camera);
+      if(V.z>1||V.z<-1)continue;
+      let x=(V.x+1)/2*W;const y=(1-V.y)/2*H+q.dy;
+      if(x<-60||x>W+60||y<8||y>bottom)continue;
+      lx.font=q.italic?'italic 14px "Libre Caslon Text",Georgia,serif':'500 12px "IBM Plex Mono",monospace';
+      const w=lx.measureText(q.text).width;x=clamp(x,w/2+8,W-w/2-8);const b={x:x-w/2-4,y:y-9,w:w+8,h:18};
+      if(bx.some(o=>b.x<o.x+o.w&&o.x<b.x+b.w&&b.y<o.y+o.h&&o.y<b.y+b.h))continue;
+      bx.push(b);lx.globalAlpha=q.alpha;
+      if(!q.italic){lx.fillStyle='rgba(5,6,8,.62)';lx.beginPath();lx.roundRect?lx.roundRect(b.x,b.y,b.w,b.h,4):lx.rect(b.x,b.y,b.w,b.h);lx.fill()}
+      lx.lineWidth=3.5;lx.strokeStyle='rgba(5,6,8,.9)';lx.strokeText(q.text,x,y);
+      lx.fillStyle=q.col||'#efe5d0';lx.fillText(q.text,x,y);
+    }
+    lx.globalAlpha=1;
+  }
+  /* screen point -> point on the map canvas (where the pointer touches the ground) */
+  const ray=new THREE.Raycaster(),plane=new THREE.Plane(new THREE.Vector3(0,0,1),0),hit=new THREE.Vector3();
+  function pick(px,py){
+    ray.setFromCamera({x:px/W*2-1,y:-(py/H)*2+1},camera);
+    if(!ray.ray.intersectPlane(plane,hit))return null;
+    return{x:hit.x+W/2,y:H/2-hit.y};
   }
   resize();
-  return{render,resize,is3d:true};
+  return{render,resize,pick,is3d:true};
 }
 G3=makeG3();
-if(!G3){const c2=glc.getContext('2d');if(c2){/* WebGL missing: show the flat map instead */G3={render(){c2.setTransform(1,0,0,1,0,0);glc.width=cv.width;glc.height=cv.height;c2.drawImage(cv,0,0)},resize(){}}}}
-// drag to rotate and tilt, wheel to zoom, double-click to reset
-let drag=null;
-glc.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,t:view.want.tilt,a:view.want.az};glc.setPointerCapture(e.pointerId);glc.classList.add('drag')});
-glc.addEventListener('pointermove',e=>{if(!drag)return;view.want.az=clamp(drag.a-(e.clientX-drag.x)*.25,-60,60);view.want.tilt=clamp(drag.t+(e.clientY-drag.y)*.2,0,62)});
-const up=()=>{drag=null;glc.classList.remove('drag')};
-glc.addEventListener('pointerup',up);glc.addEventListener('pointercancel',up);
-glc.addEventListener('dblclick',()=>{view.want={tilt:34,az:0};zoom=1;pan={x:0,y:0}});
-glc.addEventListener('wheel',e=>{if(mode!=='play')return;e.preventDefault();zoom=clamp(zoom*Math.exp(-e.deltaY*.0015),.3,8)},{passive:false});
+if(!G3){const c2=glc.getContext('2d');if(c2){/* WebGL missing: show the flat map instead */G3={render(){c2.setTransform(1,0,0,1,0,0);glc.width=Math.round(W*DPR);glc.height=Math.round(H*DPR);c2.drawImage(cv,-MG*DPR,-MG*DPR)},resize(){}}}}
+/* ----- map controls -----
+   drag: move the map · right-drag / Shift-drag: rotate & tilt around the centre
+   wheel / pinch: zoom towards the pointer · two-finger twist: rotate · double-click: zoom in there */
+const ZMIN=.3,ZMAX=14;
+function clampPan(){const lx=W*zoom*.9,ly=H*zoom*.9;pan.x=clamp(pan.x,-lx,lx);pan.y=clamp(pan.y,-ly,ly)}
+function zoomAt(nz,m){
+  nz=clamp(nz,ZMIN,ZMAX);const cx0=W/2,cy0=bandMid(),k=nz/zoom;
+  pan.x=m.x-cx0-(m.x-cx0-pan.x)*k;pan.y=m.y-cy0-(m.y-cy0-pan.y)*k;zoom=nz;clampPan();
+}
+const ctr=()=>({x:W/2,y:bandMid()});
+const groundAt=(x,y)=>(G3&&G3.pick&&G3.pick(x,y))||{x,y};
+let zGo=null,panGo=null;  // smooth zoom (with its anchor) and smooth pan for the buttons
+function smoothZoom(f,m){explore();const t=(zGo?zGo.z:zoom)*f;zGo={z:clamp(t,ZMIN,ZMAX),m:m||ctr()};panGo=null}
+function stepView(){
+  if(zGo){const nz=zoom+(zGo.z-zoom)*.22;if(Math.abs(zGo.z-zoom)<zGo.z*.002){zoomAt(zGo.z,zGo.m);zGo=null}else zoomAt(nz,zGo.m)}
+  if(panGo){pan.x+=(panGo.x-pan.x)*.18;pan.y+=(panGo.y-pan.y)*.18;if(Math.abs(panGo.x-pan.x)+Math.abs(panGo.y-pan.y)<.5){pan.x=panGo.x;pan.y=panGo.y;panGo=null}}
+}
+function resetView(){view.want={tilt:34,az:0};zGo={z:1,m:ctr()};panGo={x:0,y:0};$('view3d').textContent='Flat view'}
+function stopFly(){zGo=null;panGo=null}
+// moving or zooming the map pauses the slideshow, so the next scene doesn't snap the view away
+function explore(){if(playing&&E){setPlaying(false);advAt=0;toast('Paused so you can look around. Press play to carry on.',3500)}}
+const ptrs=new Map();let gest=null;const piv=$('pivot');
+function showPivot(on){piv.style.top=bandMid()+'px';piv.classList.toggle('on',on)}
+function startGesture(e){
+  const P=[...ptrs.values()];
+  if(P.length>=2){
+    const[a,b]=P;gest={k:'multi',d:Math.hypot(a.x-b.x,a.y-b.y)||1,an:Math.atan2(b.y-a.y,b.x-a.x),mx:(a.x+b.x)/2,my:(a.y+b.y)/2,z:zoom,az:view.want.az,t:view.want.tilt};showPivot(true);
+  }else if(P.length===1){
+    const r=e&&(e.button===2||e.shiftKey||e.ctrlKey||e.altKey||e.metaKey);
+    gest={k:r?'rot':'pan',x:P[0].x,y:P[0].y,az:view.want.az,t:view.want.tilt,moved:0};showPivot(r);
+  }else{gest=null;showPivot(false)}
+}
+glc.addEventListener('contextmenu',e=>e.preventDefault());
+glc.addEventListener('pointerdown',e=>{
+  if(mode!=='play')return;stopFly();
+  ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});glc.setPointerCapture(e.pointerId);glc.classList.add('drag');startGesture(e);
+});
+glc.addEventListener('pointermove',e=>{
+  const p=ptrs.get(e.pointerId);if(!p||!gest)return;
+  const ox=p.x,oy=p.y;p.x=e.clientX;p.y=e.clientY;
+  if(gest.k==='pan'){
+    if(!gest.moved&&Math.hypot(p.x-gest.x,p.y-gest.y)>4){gest.moved=1;explore()}
+    const g0=groundAt(ox,oy),g1=groundAt(p.x,p.y);pan.x+=g1.x-g0.x;pan.y+=g1.y-g0.y;clampPan();
+  }else if(gest.k==='rot'){
+    view.want.az=gest.az-(p.x-gest.x)*.3;view.want.tilt=clamp(gest.t+(p.y-gest.y)*.22,0,68);
+  }else if(gest.k==='multi'){
+    const[a,b]=[...ptrs.values()];const d=Math.hypot(a.x-b.x,a.y-b.y)||1,an=Math.atan2(b.y-a.y,b.x-a.x),mx=(a.x+b.x)/2,my=(a.y+b.y)/2;
+    const pm=groundAt(gest.mx,gest.my),cm=groundAt(mx,my);pan.x+=cm.x-pm.x;pan.y+=cm.y-pm.y;   // two-finger drag moves the map
+    const m=groundAt(mx,my);if(Math.abs(d/gest.d-1)>.04)explore();zoomAt(gest.z*d/gest.d,m);                                          // pinch zooms there
+    let da=(an-gest.an)*180/Math.PI;view.want.az=gest.az-da;                                     // twist rotates
+    gest.mx=mx;gest.my=my;
+  }
+});
+const endP=e=>{if(!ptrs.has(e.pointerId))return;ptrs.delete(e.pointerId);if(!ptrs.size)glc.classList.remove('drag');startGesture(null)};
+glc.addEventListener('pointerup',endP);glc.addEventListener('pointercancel',endP);
+glc.addEventListener('dblclick',e=>{if(mode!=='play')return;smoothZoom(1.8,groundAt(e.clientX,e.clientY))});
+glc.addEventListener('wheel',e=>{
+  if(mode!=='play')return;e.preventDefault();
+  if(e.ctrlKey&&Math.abs(e.deltaY)<40){explore();zoomAt(zoom*Math.exp(-e.deltaY*.01),groundAt(e.clientX,e.clientY));return} // trackpad pinch
+  smoothZoom(Math.exp(-clamp(e.deltaY,-120,120)*.0022),groundAt(e.clientX,e.clientY));
+},{passive:false});
+addEventListener('keydown',e=>{
+  if(mode!=='play'||/INPUT|TEXTAREA/.test(document.activeElement&&document.activeElement.tagName))return;
+  const k=e.key;
+  if(k==='+'||k==='=')smoothZoom(1.4);else if(k==='-'||k==='_')smoothZoom(1/1.4);
+  else if(k==='q'||k==='Q')view.want.az-=20;else if(k==='e'||k==='E')view.want.az+=20;
+  else if(k==='r'||k==='R')view.want.tilt=clamp(view.want.tilt+8,0,68);else if(k==='f'||k==='F')view.want.tilt=clamp(view.want.tilt-8,0,68);
+  else if(k==='0')resetView();else return;
+});
+$('nzi').onclick=()=>smoothZoom(1.5);$('nzo').onclick=()=>smoothZoom(1/1.5);
+$('nrl').onclick=()=>{view.want.az-=30};$('nrr').onclick=()=>{view.want.az+=30};
+$('ntu').onclick=()=>{view.want.tilt=clamp(view.want.tilt+10,0,68)};$('ntd').onclick=()=>{view.want.tilt=clamp(view.want.tilt-10,0,68)};
+$('nrs').onclick=resetView;
+if(G3&&G3.is3d)$('nav').classList.add('show');
 $('view3d').onclick=()=>{const flat=view.want.tilt<5;view.want=flat?{tilt:34,az:0}:{tilt:0,az:0};$('view3d').textContent=flat?'Flat view':'3D view'};
 
 /* ---------- player ---------- */
@@ -781,7 +905,7 @@ function sideCards(el,fields){
   }
 }
 function start(entry){
-  E=entry;E.t0=performance.now();mode='play';si=0;prevScene=null;pan={x:0,y:0};zoom=1;
+  E=entry;E.t0=performance.now();mode='play';si=0;prevScene=null;pan={x:0,y:0};zoom=1;stopFly();
   $('ttln').textContent=E.name;$('ttld').textContent=[E.date,E.subtitle].filter(Boolean).join(' · ');
   $('sides').textContent='';
   for(const s of E.sides){const sp=document.createElement('span');sp.textContent=s.name+(s.leader?' — '+s.leader:'');const i=document.createElement('i');i.style.background=s.color;sp.prepend(i);$('sides').append(sp)}
@@ -789,6 +913,7 @@ function start(entry){
   E.scenes.forEach((_,i)=>{const b=document.createElement('button');b.type='button';b.setAttribute('aria-label','Scene '+(i+1));b.onclick=()=>{closeBrief();go(i)};$('dots').append(b)});
   camA=E.view;camB=E.scenes[0].view;sceneT=performance.now();
   show('hud');
+  if(G3&&G3.is3d&&!start.hinted){start.hinted=1;setTimeout(()=>toast(matchMedia('(pointer:coarse)').matches?'Drag to move the map · pinch to zoom · twist with two fingers to rotate':'Drag to move · right-drag (or Shift-drag) to rotate and tilt · scroll to zoom where you point',6000),900)}
   const hasBrief=E.context||E.sides.some(s=>s.strength||s.aim);
   if(hasBrief){
     $('bdt').textContent=[E.kind==='empire'?'Empire':'Battle',E.date].filter(Boolean).join(' · ');
@@ -806,7 +931,7 @@ function go(i,first){
   if(!E)return;i=clamp(i,0,E.scenes.length-1);
   $('end').classList.remove('on');$('row').style.display='';
   if(!first){prevScene=E.scenes[si];camA={...cam}}else{prevScene=null;camA=E.view}
-  si=i;const sc=E.scenes[i];pan={x:0,y:0};zoom=1;sceneT=performance.now();
+  si=i;const sc=E.scenes[i];pan={x:0,y:0};zoom=1;stopFly();sceneT=performance.now();
   const tm=$('time'),m=/^(\d{1,2}):(\d{2})$/.exec(sc.clock);
   tm.textContent='';tm.classList.toggle('long',!m&&sc.clock.length>9);
   if(m){tm.append(m[1].padStart(2,'0'));const c=document.createElement('span');c.className='c';c.textContent=':';tm.append(c,m[2])}else tm.textContent=sc.clock;
