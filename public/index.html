@@ -239,10 +239,11 @@ function hiresLand(P){
   if(!landIdx)return null;
   const c=[P.invert([-MG,-MG]),P.invert([W+MG,-MG]),P.invert([-MG,H+MG]),P.invert([W+MG,H+MG])].filter(Boolean);
   if(c.length<4)return null;
+  const ul=q=>{let d=q[0]-cam.lon;d=((d+540)%360)-180;return cam.lon+d};c.forEach(q=>q[0]=ul(q));
   const lo0=Math.min(...c.map(q=>q[0])),lo1=Math.max(...c.map(q=>q[0])),la0=Math.min(...c.map(q=>q[1])),la1=Math.max(...c.map(q=>q[1]));
   const out=[];let waiting=false;
   for(let la=Math.floor(la0/15)*15;la<=la1;la+=15)for(let lo=Math.floor(lo0/15)*15;lo<=lo1;lo+=15){
-    const k=la+'_'+lo;if(!landIdx.has(k))continue;
+    const k=la+'_'+(((lo+180)%360+360)%360-180);if(!landIdx.has(k))continue;
     const t=tiles.get(k);
     if(t===undefined){tiles.set(k,null);fetch('land/'+k+'.json').then(r=>r.json()).then(g=>tiles.set(k,g)).catch(()=>tiles.set(k,false));waiting=true}
     else if(t===null)waiting=true;else if(t)out.push(t);
@@ -319,7 +320,7 @@ function proj(c,raw){
   const md=mode==='play'?Math.min(W,(bandB-bandT)*1.15):Math.min(W,H),cosl=Math.cos(c.lat*Math.PI/180);
   const z=raw?1:zoom,px=raw?0:pan.x,py=raw?0:pan.y;
   const s=.8*md*6371*cosl/c.span*z;
-  return d3.geoMercator().center([c.lon,c.lat]).scale(s).translate([W/2+px,bandMid()+py]).precision(.5);
+  return d3.geoMercator().rotate([-c.lon,0]).center([0,c.lat]).scale(s).translate([W/2+px,bandMid()+py]).precision(.5);
 }
 // Keep every unit and arrow of a scene inside the space above the caption.
 function fitCam(v,sc){
@@ -402,7 +403,7 @@ function drawMap(P,t,cur,prev){
   const step=span>6000?20:span>1500?10:span>400?2:span>80?.5:span>20?.1:.02;
   const a0=P.invert([-MG,-MG]),a1=P.invert([W+MG,H+MG]);
   let ext=[[-180,-85],[180,85.01]];
-  if(a0&&a1&&span<8000){const fl=v=>Math.floor(v/step)*step,ce=v=>Math.ceil(v/step)*step;
+  if(a0&&a1&&span<8000&&a0[0]<a1[0]){const fl=v=>Math.floor(v/step)*step,ce=v=>Math.ceil(v/step)*step;
     ext=[[Math.max(-180,fl(a0[0])-step),Math.max(-85,fl(a1[1])-step)],[Math.min(180,ce(a1[0])+step),Math.min(85.01,ce(a0[1])+step)]]}
   cx.beginPath();path(d3.geoGraticule().step([step,step]).extent(ext)());
   cx.strokeStyle='rgba(239,229,208,.05)';cx.lineWidth=1;cx.stroke();
@@ -608,7 +609,7 @@ function frame(now){
   if(window.THREE&&MGL!==(Math.abs((((view.want.az%360)+540)%360)-180)>6?.16:.05))resize();
   boxes=[];LQ=[];
   if(mode!=='play'||!E){
-    cam={lat:28,lon:((now/400)%360)-180+0,span:15000};
+    {const md=Math.min(W,H),w=W+2*MG,maxSpan=.8*md*6371*Math.cos(28*Math.PI/180)*2*Math.PI/(w*1.02);cam={lat:28,lon:((now/400)%360)-180,span:Math.min(15000,maxSpan)}}
     const P=proj(cam);drawMap(P,1,null,null);vignette();if(G3)G3.render(P,[],now);return;
   }
   const sc=E.scenes[si];
