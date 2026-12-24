@@ -58,6 +58,7 @@ dialog input{background:var(--ink);border:1px solid var(--rule);border-radius:10
   td.b button{margin:0 6px 0 0}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+.tag.rep{color:#e8b4a8;border-color:rgba(232,180,168,.4)}
 </style>
 </head>
 <body>
@@ -79,7 +80,7 @@ dialog input{background:var(--ink);border:1px solid var(--rule);border-radius:10
         <p class="sub">Battles and empires people searched for that weren't in the library.</p>
       </div>
       <div class="acts">
-        <button id="copy" type="button">Copy open list</button>
+        <button id="copy" type="button">Copy open list for Claude</button>
         <button id="refresh" type="button">Refresh</button>
         <button id="chpw" type="button">Change password</button>
         <button id="out" type="button">Log out</button>
@@ -159,7 +160,7 @@ function render(){
     const n=document.createElement('td');n.className='n';n.textContent='×'+r.n;
     const d=document.createElement('td');d.className='d';d.textContent=fmt(r.last);
     const s=document.createElement('td');const tg=document.createElement('span');
-    const il=inLib(r.q);tg.className='tag'+(r.status==='done'?' done':il?' lib':'');tg.textContent=r.status==='done'?'Done':il?'In library':'Open';s.append(tg);
+    const rep=String(r.key).startsWith('report:'),il=!rep&&inLib(r.q);tg.className='tag'+(r.status==='done'?' done':rep?' rep':il?' lib':'');tg.textContent=r.status==='done'?'Done':rep?'Mistake report':il?'In library':'Open';s.append(tg);
     const b=document.createElement('td');b.className='b';
     const t1=document.createElement('button');t1.type='button';t1.textContent=r.status==='done'?'Reopen':'Mark done';t1.onclick=()=>act(r.key,r.status==='done'?'open':'done');
     const t2=document.createElement('button');t2.type='button';t2.textContent='Delete';t2.onclick=()=>act(r.key,'delete');
@@ -172,9 +173,12 @@ document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{filter=b.dat
 $('refresh').onclick=load;
 $('out').onclick=logout;
 $('copy').onclick=async()=>{
-  const open=reqs.filter(r=>r.status!=='done'&&!inLib(r.q));
-  if(!open.length){toast('No open requests to copy.');return}
-  const text='Please add these to Battles and Empires:\n'+open.map(r=>'- '+r.q+' (asked '+r.n+'×)').join('\n');
+  const isRep=r=>String(r.key).startsWith('report:');
+  const open=reqs.filter(r=>r.status!=='done'&&!isRep(r)&&!inLib(r.q)),reps=reqs.filter(r=>r.status!=='done'&&isRep(r));
+  if(!open.length&&!reps.length){toast('Nothing open to copy.');return}
+  let text='';
+  if(open.length)text+='Please add these to Battles and Empires:\n'+open.map(r=>'- '+r.q+' (asked '+r.n+'×)').join('\n')+'\n';
+  if(reps.length)text+=(text?'\n':'')+'Please check and fix these mistake reports:\n'+reps.map(r=>'- '+r.q.replace(/^Mistake report: /,'')).join('\n');
   try{await navigator.clipboard.writeText(text);toast('Copied. Paste it to Claude.')}catch(_){toast('Copy failed. Select the names manually.')}
 };
 $('chpw').onclick=()=>{$('npw').value='';$('dlg').showModal()};

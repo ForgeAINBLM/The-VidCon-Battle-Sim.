@@ -3,6 +3,7 @@
 // POST /api/research  -> research a battle or empire with Claude (needs the ANTHROPIC_API_KEY secret),
 //                        save it to the library and return it. Without the key, the search is logged
 //                        as a request for the admin board instead.
+// /api/report          -> POST {entry, scene, text}: a viewer reports a mistake (shown on the admin board)
 // /admin               -> admin board of requests (password set on first visit, or ADMIN_PASSWORD secret)
 
 import PROMPT from "../public/prompt.txt";
@@ -96,6 +97,22 @@ async function logRequest(env, q) {
   await env.DB.prepare(
     "INSERT INTO requests (key, q, n, first, last, status) VALUES (?, ?, 1, ?, ?, 'open') ON CONFLICT(key) DO UPDATE SET n = n + 1, last = excluded.last, status = CASE WHEN status = 'done' THEN status ELSE 'open' END"
   ).bind(key.slice(0, 120), q, now, now).run();
+}
+
+// "Report a mistake" from the player: stored with the requests so it shows on the admin board
+async function report(request, env) {
+  const ip = request.headers.get("cf-connecting-ip") || "unknown";
+  if (!(await allowed(env, "r:" + ip, 20))) return json({ error: "rate_limited" }, 429);
+  let b = {};
+  try { b = await request.json(); } catch {}
+  const clip = (v, n) => String(v || "").replace(/\s+/g, " ").trim().slice(0, n);
+  const entry = clip(b.entry, 120), text = clip(b.text, 800), scene = Math.max(0, Math.min(999, parseInt(b.scene) || 0));
+  if (!entry || text.length < 4) return json({ error: "empty" }, 400);
+  const now = Date.now();
+  const q = "Mistake report: " + entry + ", slide " + scene + (b.clock ? " (" + clip(b.clock, 30) + ")" : "") + ": " + text;
+  await env.DB.prepare("INSERT INTO requests (key, q, n, first, last, status) VALUES (?, ?, 1, ?, ?, 'open')")
+    .bind("report:" + now.toString(36) + Math.random().toString(36).slice(2, 8), q, now, now).run();
+  return json({ ok: true });
 }
 
 async function admin(request, env, url) {
@@ -261,6 +278,9 @@ export default {
       if (r instanceof Response) return r;
       ctx.waitUntil(r.work);
       return new Response(r.stream, { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+    }
+    if (url.pathname === "/api/report" && request.method === "POST") {
+      try { return await report(request, env); } catch (e) { return json({ error: "failed" }, 500); }
     }
     if (url.pathname.startsWith("/api/admin/")) {
       try { return await admin(request, env, url); } catch (e) { console.log(String(e)); return json({ error: "Something went wrong." }, 500); }
