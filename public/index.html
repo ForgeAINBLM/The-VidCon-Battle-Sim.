@@ -20,7 +20,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:1px solid var(-
 #lbl{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
 #nav{position:absolute;right:max(10px,env(safe-area-inset-right,0px));top:50%;transform:translateY(-50%);display:none;flex-direction:column;gap:4px;pointer-events:auto;z-index:2}
 #hud.on #nav.show{display:flex}
-#nav button{width:38px;height:38px;padding:0;display:grid;place-items:center;border:1px solid var(--rule);border-radius:10px;background:rgba(5,6,8,.72);color:var(--dim);font:500 17px/1 "IBM Plex Mono",monospace;backdrop-filter:blur(4px)}
+#nav button{width:38px;height:38px;padding:0;display:grid;place-items:center;border:1px solid var(--rule);border-radius:10px;background:rgba(5,6,8,.86);color:var(--dim);font:500 17px/1 "IBM Plex Mono",monospace}
 #nav button:hover{color:var(--bone);border-color:var(--brass)}
 #nav hr{border:0;height:6px;margin:0}
 @media(max-width:600px){#nav{top:calc(env(safe-area-inset-top,0px) + 66px);transform:none;gap:6px}#nav button{width:36px;height:36px}#nav hr,#nav #nrl,#nav #nrr,#nav #ntu,#nav #ntd{display:none}}
@@ -222,7 +222,9 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:1px solid var(-
 const $=id=>document.getElementById(id);
 const glc=$('gl');
 const cv=document.createElement('canvas');let cx=cv.getContext('2d'),G3=null;  // the 2D map is painted here, then used as a texture on the 3D landscape
-let W=0,H=0,DPR=1,MG=0;   // MG: extra map painted beyond each screen edge, so a rotated 3D view has no bare corners
+let W=0,H=0,DPR=1,MG=0,MAXTEX=4096,MGL=.05;
+// facing north, a thin margin is enough; once the view is turned, more map is drawn past the edges
+function mgLevel(){let v=0;try{v=view.want.az}catch(_){}const a=Math.abs((((v%360)+540)%360)-180);return MGL=a>6?.16:.05}   // MG: extra map painted beyond each screen edge, so a rotated 3D view has no bare corners
 const PAL=['#c8463a','#4f86c6','#d2a55a','#6fae73','#a275c9','#d9824b'];
 const TYPES=['ship','fleet','infantry','cavalry','artillery','army','camp'];
 const FT=['land','river','road','ridge','wood','marsh','lake','hill','village','field','wall'];
@@ -266,8 +268,8 @@ const str=(v,n)=>String(v??'').replace(/\s+/g,' ').trim().slice(0,n);
 const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
   .replace(/[^a-z0-9 ]+/g,' ').replace(/\b(the|battle|battles|of|at|siege|empire|empires|dynasty|kingdom|journey|history)\b/g,' ').replace(/\s+/g,' ').trim();
 const slug=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,80)||'entry';
-function toast(t,ms=3500){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('on'),ms)}
-function show(id){for(const s of ['home','load','msg','hud'])$(s).classList.toggle('on',s===id)}
+function toast(t,ms=3500,hint){toast.hint=!!hint;const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('on'),ms)}
+function show(id){for(const s of ['home','load','msg','hud'])$(s).classList.toggle('on',s===id);if(id!=='hud'&&toast.hint){toast.hint=0;clearTimeout(toast.h);$('toast').classList.remove('on')}}
 
 /* ---------- validation of generated data ---------- */
 function clean(d){
@@ -356,7 +358,7 @@ function lerpCam(a,b,t){
 }
 
 /* ---------- drawing ---------- */
-function resize(){W=innerWidth;H=innerHeight;MG=window.THREE?Math.round(Math.max(W,H)*.22):0;DPR=Math.min(MG?1.25:1.5,devicePixelRatio||1);cv.width=Math.round((W+2*MG)*DPR);cv.height=Math.round((H+2*MG)*DPR);cx.setTransform(DPR,0,0,DPR,MG*DPR,MG*DPR);if(G3)G3.resize()}
+function resize(){W=innerWidth;H=innerHeight;MG=window.THREE?Math.round(Math.max(W,H)*mgLevel()):0;DPR=Math.min(MG?1.25:1.5,devicePixelRatio||1,MAXTEX/(W+2*MG),MAXTEX/(H+2*MG));cv.width=Math.round((W+2*MG)*DPR);cv.height=Math.round((H+2*MG)*DPR);cx.setTransform(DPR,0,0,DPR,MG*DPR,MG*DPR);if(G3)G3.resize()}
 addEventListener('resize',()=>{resize();if(mode==='play'&&E){updateBand();camB=fitCam(E.scenes[si].view,E.scenes[si]);camA=camB}});resize();
 
 const sideCol=id=>(E&&E.sides.find(s=>s.id===id)||{color:'#888'}).color;
@@ -603,6 +605,7 @@ function label(text,x,y,alpha,col,italic,o){
 function frame(now){
   requestAnimationFrame(frame);
   if(!W)return;
+  if(window.THREE&&MGL!==(Math.abs((((view.want.az%360)+540)%360)-180)>6?.16:.05))resize();
   boxes=[];LQ=[];
   if(mode!=='play'||!E){
     cam={lat:28,lon:((now/400)%360)-180+0,span:15000};
@@ -658,7 +661,7 @@ function makeG3(){
   if(!window.THREE)return null;
   let renderer;
   try{renderer=new THREE.WebGLRenderer({canvas:glc,antialias:true,alpha:false})}catch(_){return null}
-  renderer.setClearColor(0x050608,1);
+  renderer.setClearColor(0x050608,1);MAXTEX=Math.min(4096,renderer.capabilities.maxTextureSize||4096);
   const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(32,1,1,40000);
   scene.add(new THREE.AmbientLight(0xffffff,.78));
   const sun=new THREE.DirectionalLight(0xfff1dc,.5);sun.position.set(-1,1.4,1.2);scene.add(sun);
@@ -670,9 +673,9 @@ function makeG3(){
     renderer.setPixelRatio(Math.min(2,devicePixelRatio||1));renderer.setSize(W,H,false);
     camera.aspect=W/H;
     const MW=W+2*MG,MH=H+2*MG;
-    SX=Math.max(70,Math.round(Math.min(230,MW/7)));SY=Math.max(45,Math.round(SX*MH/MW));
+    SX=Math.max(60,Math.round(Math.min(180,MW/8)));SY=Math.max(45,Math.round(SX*MH/MW));
     if(mesh){scene.remove(mesh);mesh.geometry.dispose()}
-    mesh=new THREE.Mesh(new THREE.PlaneGeometry(MW,MH,SX,SY),gmat);scene.add(mesh);
+    mesh=new THREE.Mesh(new THREE.PlaneGeometry(MW,MH,SX,SY),gmat);mesh.userData.flat=true;scene.add(mesh);
     ground.scale.set(W*8,H*8,1);lastKey='';
   }
   function heights(P){
@@ -683,11 +686,19 @@ function makeG3(){
       if(f.type==='hill'&&Number.isFinite(f.lat)){const c=P([f.lon,f.lat]);if(!c)continue;const r=clamp(f.r*kmPx(P,f.lat,f.lon),8,420);hills.push([c[0],c[1],r*.62,clamp(r*.5,6,95)])}
       else if(f.type==='ridge'){const pts=f.points.map(q=>P([q[1],q[0]])).filter(Boolean);if(pts.length>1)ridges.push(pts)}
     }
-    for(let i=0;i<pos.count;i++){
-      const x=pos.getX(i)+W/2,y=H/2-pos.getY(i);let z=0;
-      for(const[hx,hy,sg,A]of hills){const d2=(x-hx)**2+(y-hy)**2;if(d2<9*sg*sg)z+=A*Math.exp(-d2/(2*sg*sg))}
-      for(const pts of ridges){let best=1e9;for(let k=0;k<pts.length-1;k++){const[ax,ay]=pts[k],[bx,by]=pts[k+1],dx=bx-ax,dy=by-ay,L=dx*dx+dy*dy||1;let u=((x-ax)*dx+(y-ay)*dy)/L;u=clamp(u,0,1);const d=(x-ax-u*dx)**2+(y-ay-u*dy)**2;if(d<best)best=d}z+=18*Math.exp(-best/(2*16*16))}
-      pos.setZ(i,z);
+    // flat ground (empires, sea battles, most open fields): nothing to compute
+    if(!hills.length&&!ridges.length){if(mesh.userData.flat)return;for(let i=0;i<pos.count;i++)pos.setZ(i,0);pos.needsUpdate=true;mesh.geometry.computeVertexNormals();mesh.userData.flat=true;return}
+    mesh.userData.flat=false;
+    // only the vertices near a hill or ridge are touched; a box around each feature skips the rest
+    const RG=16*3,boxes=[];
+    for(const[hx,hy,sg]of hills)boxes.push([hx-3*sg,hy-3*sg,hx+3*sg,hy+3*sg]);
+    const rb=ridges.map(pts=>{let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const[x,y]of pts){x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y)}return[x0-RG,y0-RG,x1+RG,y1+RG]});
+    const arr=pos.array;
+    for(let i=0,o=0;i<pos.count;i++,o+=3){
+      const x=arr[o]+W/2,y=H/2-arr[o+1];let z=0;
+      for(let h=0;h<hills.length;h++){const bb=boxes[h];if(x<bb[0]||x>bb[2]||y<bb[1]||y>bb[3])continue;const[hx,hy,sg,A]=hills[h];const d2=(x-hx)**2+(y-hy)**2;z+=A*Math.exp(-d2/(2*sg*sg))}
+      for(let r=0;r<ridges.length;r++){const bb=rb[r];if(x<bb[0]||x>bb[2]||y<bb[1]||y>bb[3])continue;const pts=ridges[r];let best=1e9;for(let k=0;k<pts.length-1;k++){const ax=pts[k][0],ay=pts[k][1],dx=pts[k+1][0]-ax,dy=pts[k+1][1]-ay,L=dx*dx+dy*dy||1;let u=((x-ax)*dx+(y-ay)*dy)/L;u=u<0?0:u>1?1:u;const d=(x-ax-u*dx)**2+(y-ay-u*dy)**2;if(d<best)best=d}if(best<RG*RG)z+=18*Math.exp(-best/(2*16*16))}
+      arr[o+2]=z;
     }
     pos.needsUpdate=true;mesh.geometry.computeVertexNormals();
   }
@@ -708,7 +719,7 @@ function makeG3(){
   geo.barrel=new THREE.CylinderGeometry(.06,.08,.75,10);geo.wheel=new THREE.CylinderGeometry(.21,.21,.05,14).rotateZ(Math.PI/2);geo.trail=new THREE.BoxGeometry(.08,.6,.06);
   geo.mast=up(new THREE.CylinderGeometry(.025,.035,1.7,6));geo.yard=new THREE.CylinderGeometry(.015,.015,.75,5).rotateZ(Math.PI/2);
   geo.pole=up(new THREE.CylinderGeometry(.025,.025,1.7,6));geo.flag=new THREE.PlaneGeometry(.75,.45).rotateX(Math.PI/2);
-  geo.tent=new THREE.ConeGeometry(.38,.55,4).rotateX(Math.PI/2);geo.plate=new THREE.BoxGeometry(1,.6,.03);geo.shadow=new THREE.CircleGeometry(.5,20);
+  geo.stripe=new THREE.BoxGeometry(.62,1.6,.06);geo.tent=new THREE.ConeGeometry(.38,.55,4).rotateX(Math.PI/2);geo.plate=new THREE.BoxGeometry(1,.6,.03);geo.shadow=new THREE.CircleGeometry(.5,20);
   { const sh=new THREE.Shape();sh.moveTo(0,1.15);sh.quadraticCurveTo(.34,.55,.3,-.95);sh.lineTo(-.3,-.95);sh.quadraticCurveTo(-.34,.55,0,1.15);
     geo.hull=new THREE.ExtrudeGeometry(sh,{depth:.32,bevelEnabled:false});geo.deck=new THREE.ShapeGeometry(sh);
     geo.sailL=new THREE.PlaneGeometry(.7,.55).rotateX(Math.PI/2);geo.sailS=new THREE.PlaneGeometry(.55,.42).rotateX(Math.PI/2) }
@@ -734,7 +745,7 @@ function makeG3(){
   function ship(g,x,y,col,k){
     const sg=new THREE.Group();sg.position.set(x,y,0);sg.scale.setScalar(k);g.add(sg);
     add(sg,geo.hull,mat(WOOD),0,0,0);const dk=add(sg,geo.deck,mat(0x9a7b55),0,0,.33);
-    add(sg,new THREE.BoxGeometry(.62,1.6,.06),mat(col),0,0,.22);
+    add(sg,geo.stripe,mat(col),0,0,.22);
     for(const[my,h,sz]of[[.55,1,geo.sailS],[0,1.15,geo.sailL],[-.55,.95,geo.sailS]]){
       add(sg,geo.mast,mat(WOOD),0,my,.33+.85);add(sg,geo.yard,mat(WOOD),0,my,.33+h+.3);add(sg,sz,sailMat,0,my+.02,.33+h);
     }
@@ -775,12 +786,13 @@ function makeG3(){
     camera.position.set(T.x+d*Math.sin(th)*Math.sin(ph),T.y-d*Math.sin(th)*Math.cos(ph),d*Math.cos(th));
     camera.up.set(-Math.sin(ph),Math.cos(ph),0);camera.lookAt(T);
     camera.setViewOffset(W,H,0,H/2-ty,W,H);camera.updateProjectionMatrix();
-    units3d(stand);cmp.style.transform='rotate('+(-view.az).toFixed(1)+'deg)';
+    units3d(stand);cmp.style.transform='rotate('+view.az.toFixed(1)+'deg)';
+    const lab=view.want.tilt<5?'3D view':'Flat view';if(v3b.textContent!==lab)v3b.textContent=lab;
     renderer.render(scene,camera);
     drawLabels();
   }
   /* upright labels on top of the 3D view: always readable, never tilted or blurred */
-  const lc=$('lbl'),lx=lc.getContext('2d'),V=new THREE.Vector3(),cmp=$('ncmp');
+  const lc=$('lbl'),lx=lc.getContext('2d'),V=new THREE.Vector3(),cmp=$('ncmp'),v3b=$('view3d');
   function drawLabels(){
     const dpr=Math.min(2,devicePixelRatio||1);
     if(lc.width!==Math.round(W*dpr)||lc.height!==Math.round(H*dpr)){lc.width=Math.round(W*dpr);lc.height=Math.round(H*dpr)}
@@ -833,7 +845,7 @@ function stepView(){
   if(zGo){const nz=zoom+(zGo.z-zoom)*.22;if(Math.abs(zGo.z-zoom)<zGo.z*.002){zoomAt(zGo.z,zGo.m);zGo=null}else zoomAt(nz,zGo.m)}
   if(panGo){pan.x+=(panGo.x-pan.x)*.18;pan.y+=(panGo.y-pan.y)*.18;if(Math.abs(panGo.x-pan.x)+Math.abs(panGo.y-pan.y)<.5){pan.x=panGo.x;pan.y=panGo.y;panGo=null}}
 }
-function resetView(){view.want={tilt:34,az:0};zGo={z:1,m:ctr()};panGo={x:0,y:0};$('view3d').textContent='Flat view'}
+function resetView(){view.want={tilt:34,az:0};zGo={z:1,m:ctr()};panGo={x:0,y:0}}
 function stopFly(){zGo=null;panGo=null}
 // moving or zooming the map pauses the slideshow, so the next scene doesn't snap the view away
 function explore(){if(playing&&E){setPlaying(false);advAt=0;toast('Paused so you can look around. Press play to carry on.',3500)}}
@@ -890,7 +902,7 @@ $('nrl').onclick=()=>{view.want.az-=30};$('nrr').onclick=()=>{view.want.az+=30};
 $('ntu').onclick=()=>{view.want.tilt=clamp(view.want.tilt+10,0,68)};$('ntd').onclick=()=>{view.want.tilt=clamp(view.want.tilt-10,0,68)};
 $('nrs').onclick=resetView;
 if(G3&&G3.is3d)$('nav').classList.add('show');
-$('view3d').onclick=()=>{const flat=view.want.tilt<5;view.want=flat?{tilt:34,az:0}:{tilt:0,az:0};$('view3d').textContent=flat?'Flat view':'3D view'};
+$('view3d').onclick=()=>{const flat=view.want.tilt<5;view.want=flat?{tilt:34,az:view.want.az}:{tilt:0,az:view.want.az}};
 
 /* ---------- player ---------- */
 const PLAY='<path d="M8 5v14l11-7z"/>',PAUSE='<path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/>';
@@ -906,6 +918,7 @@ function sideCards(el,fields){
 }
 function start(entry){
   E=entry;E.t0=performance.now();mode='play';si=0;prevScene=null;pan={x:0,y:0};zoom=1;stopFly();
+  view.want={tilt:34,az:0};view.tilt=34;view.az=0;
   $('ttln').textContent=E.name;$('ttld').textContent=[E.date,E.subtitle].filter(Boolean).join(' · ');
   $('sides').textContent='';
   for(const s of E.sides){const sp=document.createElement('span');sp.textContent=s.name+(s.leader?' — '+s.leader:'');const i=document.createElement('i');i.style.background=s.color;sp.prepend(i);$('sides').append(sp)}
@@ -913,7 +926,7 @@ function start(entry){
   E.scenes.forEach((_,i)=>{const b=document.createElement('button');b.type='button';b.setAttribute('aria-label','Scene '+(i+1));b.onclick=()=>{closeBrief();go(i)};$('dots').append(b)});
   camA=E.view;camB=E.scenes[0].view;sceneT=performance.now();
   show('hud');
-  if(G3&&G3.is3d&&!start.hinted){start.hinted=1;setTimeout(()=>toast(matchMedia('(pointer:coarse)').matches?'Drag to move the map · pinch to zoom · twist with two fingers to rotate':'Drag to move · right-drag (or Shift-drag) to rotate and tilt · scroll to zoom where you point',6000),900)}
+  if(G3&&G3.is3d&&!start.hinted){start.hinted=1;setTimeout(()=>{if(mode==='play')toast(matchMedia('(pointer:coarse)').matches?'Drag to move the map · pinch to zoom · twist with two fingers to rotate':'Drag to move · right-drag (or Shift-drag) to rotate and tilt · scroll to zoom where you point',6000,1)},900)}
   const hasBrief=E.context||E.sides.some(s=>s.strength||s.aim);
   if(hasBrief){
     $('bdt').textContent=[E.kind==='empire'?'Empire':'Battle',E.date].filter(Boolean).join(' · ');
@@ -967,7 +980,7 @@ $('prev').onclick=()=>{closeBrief();go(si-1)};
 $('next').onclick=()=>{if($('brief').classList.contains('on')){$('begin').click();return}if(si<E.scenes.length-1)go(si+1);else finish()};
 $('play').onclick=()=>{if($('brief').classList.contains('on')){$('begin').click();return}if($('end').classList.contains('on')){go(0);setPlaying(true);return}setPlaying(!playing)};
 $('replay').onclick=()=>{playing=true;setPlaying(true);go(0)};
-const home=()=>{closeBrief();$('end').classList.remove('on');mode='home';E=null;advAt=0;if(abort)abort.abort();show('home');setTimeout(()=>$('q').focus(),300)};
+const home=()=>{closeBrief();view.want={tilt:34,az:0};$('end').classList.remove('on');mode='home';E=null;advAt=0;if(abort)abort.abort();show('home');setTimeout(()=>$('q').focus(),300)};
 $('newb').onclick=home;$('new2').onclick=home;$('back1').onclick=home;
 addEventListener('keydown',e=>{if(mode!=='play'||e.target.tagName==='INPUT')return;if(e.key==='ArrowRight')$('next').click();if(e.key==='ArrowLeft')$('prev').click();if(e.key===' '){e.preventDefault();$('play').click()}});
 
