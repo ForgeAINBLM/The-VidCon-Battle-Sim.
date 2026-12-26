@@ -272,10 +272,25 @@ const TYPES=['ship','fleet','infantry','cavalry','artillery','army','camp'];
 const FT=['land','river','road','ridge','wood','marsh','lake','hill','village','field','wall'];
 
 /* ---------- world ---------- */
-let world=null;
+let world=null,worldLo=null,landLo=null,landMid=null;
 fetch('world.json').then(r=>r.json()).then(j=>{world=j.features}).catch(()=>{world=[]});
+// lighter copies for zoomed-out maps: drawing every coastline point of the detailed map each frame made empires crawl
+fetch('world_lo.json').then(r=>r.json()).then(j=>{worldLo=j.features}).catch(()=>{});
+fetch('land_lo.json').then(r=>r.json()).then(j=>{landLo=j}).catch(()=>{});
+fetch('land_mid.json').then(r=>r.json()).then(j=>{landMid=j}).catch(()=>{});
+const worldFor=span=>span>600&&worldLo?worldLo:world;
+const landFor=span=>span>1200?(landLo||landMid):(landMid||landLo);
+/* Territory areas are drawn by hand as rough polygons; rounding their corners (Chaikin's method) gives natural, flowing borders */
+const smoothCache=new WeakMap();
+function smoothArea(a){
+  let r=smoothCache.get(a);if(r)return r;
+  r=a.map(q=>[q[0],q[1]]);
+  for(let it=0;it<3;it++){const o=[];for(let i=0;i<r.length;i++){const p=r[i],q=r[(i+1)%r.length];o.push([p[0]*.75+q[0]*.25,p[1]*.75+q[1]*.25],[p[0]*.25+q[0]*.75,p[1]*.25+q[1]*.75])}r=o}
+  smoothCache.set(a,r);return r;
+}
+let landClip=null,landClipKey='';
 // detailed coastline tiles (15° squares) used when zoomed in close
-let landIdx=null;const tiles=new Map();
+let landIdx=null,hiN=0;const tiles=new Map();
 fetch('land/index.json').then(r=>r.json()).then(a=>{landIdx=new Set(a)}).catch(()=>{landIdx=new Set()});
 function hiresLand(P){
   if(!landIdx)return null;
@@ -287,7 +302,7 @@ function hiresLand(P){
   for(let la=Math.floor(la0/15)*15;la<=la1;la+=15)for(let lo=Math.floor(lo0/15)*15;lo<=lo1;lo+=15){
     const k=la+'_'+(((lo+180)%360+360)%360-180);if(!landIdx.has(k))continue;
     const t=tiles.get(k);
-    if(t===undefined){tiles.set(k,null);fetch('land/'+k+'.json').then(r=>r.json()).then(g=>tiles.set(k,g)).catch(()=>tiles.set(k,false));waiting=true}
+    if(t===undefined){tiles.set(k,null);fetch('land/'+k+'.json').then(r=>r.json()).then(g=>{tiles.set(k,g);hiN++}).catch(()=>tiles.set(k,false));waiting=true}
     else if(t===null)waiting=true;else if(t)out.push(t);
   }
   return waiting?null:out;
@@ -434,7 +449,15 @@ function getHatch(){
   hatch=cx.createPattern(c,'repeat');return hatch;
 }
 
+/* Once a slide has settled and the view is still, the map is drawn once and copied each frame */
+const mapCache=document.createElement('canvas'),mcx=mapCache.getContext('2d');let mapKey='';
 function drawMap(P,t,cur,prev){
+  const key=t>=1&&mode==='play'?[P.scale(),P.rotate()[0],P.translate(),P.center()[1],cv.width,cv.height,si,E&&E.name,!!world,!!worldLo,!!landLo,!!landMid,hiN].join():'';
+  if(key&&key===mapKey){cx.save();cx.setTransform(1,0,0,1,0,0);cx.drawImage(mapCache,0,0);cx.restore();return}
+  drawMapNow(P,t,cur,prev);
+  if(key){if(mapCache.width!==cv.width||mapCache.height!==cv.height){mapCache.width=cv.width;mapCache.height=cv.height}mcx.clearRect(0,0,mapCache.width,mapCache.height);mcx.drawImage(cv,0,0);mapKey=key}else mapKey='';
+}
+function drawMapNow(P,t,cur,prev){
   const path=d3.geoPath(P,cx);
   const span0=cam.span/zoom,close=mode==='play'&&span0<300;
   const g=cx.createRadialGradient(W/2,bandMid(),0,W/2,bandMid(),Math.max(W,H)*.8);
@@ -455,7 +478,7 @@ function drawMap(P,t,cur,prev){
   if(hi){
     cx.beginPath();for(const g of hi)path(g);
     cx.fillStyle='#262c21';cx.fill();cx.fillStyle=getNoise();cx.fill();
-  }else for(const f of world){
+  }else for(const f of worldFor(span)){
     cx.beginPath();path(f);
     cx.fillStyle=close?'#262c21':'#1b1f1e';cx.fill();if(close){cx.fillStyle=getNoise();cx.fill()}
     if(borders){cx.strokeStyle='rgba(239,229,208,.1)';cx.lineWidth=.6;cx.stroke()}
@@ -476,16 +499,20 @@ function paintSide(P,o,side,alpha){
   if(alpha<=.01||!world)return;
   if(layer.width!==cv.width||layer.height!==cv.height){layer.width=cv.width;layer.height=cv.height}
   lx.setTransform(DPR,0,0,DPR,MG*DPR,MG*DPR);lx.clearRect(-MG,-MG,W+2*MG,H+2*MG);
-  const path=d3.geoPath(P,lx),col=sideCol(side),ids=new Set(o.full),pid=new Set(o.part);
-  lx.fillStyle=col;
-  for(const f of world)if(ids.has(f.id)){lx.beginPath();path(f);lx.fill()}
+  const span=cam.span/zoom,wf=worldFor(span),path=d3.geoPath(P,lx),col=sideCol(side),ids=new Set(o.full),pid=new Set(o.part);
+  lx.fillStyle=col;lx.lineJoin='round';
+  for(const f of wf)if(ids.has(f.id)){lx.beginPath();path(f);lx.fill()}
   if(o.areas.length){
-    lx.save();lx.beginPath();for(const f of world)path(f);lx.clip();
-    for(const a of o.areas){lx.beginPath();let st=false;for(const q of a){const p=P([q[1],q[0]]);if(!p)continue;st?lx.lineTo(p[0],p[1]):lx.moveTo(p[0],p[1]);st=true}if(st){lx.closePath();lx.fill()}}
+    // the coastline used to trim areas is built once per frame and shared by every side
+    const lg=landFor(span),key=lg&&[P.scale(),P.rotate()[0],P.translate(),P.center()[1],span>1200].join();
+    if(lg&&key!==landClipKey){landClipKey=key;landClip=new Path2D(d3.geoPath(P)(lg)||'')}
+    lx.save();
+    if(lg&&landClip)lx.clip(landClip);else{lx.beginPath();for(const f of wf)path(f);lx.clip()}
+    for(const a0 of o.areas){const a=smoothArea(a0);lx.beginPath();let st=false;for(const q of a){const p=P([q[1],q[0]]);if(!p)continue;st?lx.lineTo(p[0],p[1]):lx.moveTo(p[0],p[1]);st=true}if(st){lx.closePath();lx.fill()}}
     lx.restore();
   }
   cx.save();cx.setTransform(1,0,0,1,0,0);cx.globalAlpha=.5*alpha;cx.drawImage(layer,0,0);cx.restore();
-  if(pid.size){const pc=d3.geoPath(P,cx);cx.save();cx.fillStyle=rgba(col,.18*alpha);for(const f of world)if(pid.has(f.id)){cx.beginPath();pc(f);cx.fill()}cx.restore()}
+  if(pid.size){const pc=d3.geoPath(P,cx);cx.save();cx.fillStyle=rgba(col,.18*alpha);for(const f of wf)if(pid.has(f.id)){cx.beginPath();pc(f);cx.fill()}cx.restore()}
 }
 function kmPx(P,lat,lon){const a=P([lon,lat]),b=P([lon+.01,lat]);return a&&b?Math.abs(b[0]-a[0])/(.01*111.32*Math.cos(lat*Math.PI/180)):1}
 let featLabels=[];
