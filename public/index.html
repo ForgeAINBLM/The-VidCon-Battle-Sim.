@@ -17,6 +17,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 button:focus-visible,input:focus-visible,a:focus-visible{outline:1px solid var(--brass);outline-offset:4px}
 #gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
 #gl.drag{cursor:grabbing}
+#homebg{position:fixed;inset:0;width:100%;height:100%;display:none;pointer-events:none}
 #lbl{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
 #nav{position:absolute;right:max(10px,env(safe-area-inset-right,0px));top:50%;transform:translateY(-50%);display:none;flex-direction:column;gap:4px;pointer-events:auto;z-index:2}
 #hud.on #nav.show{display:flex}
@@ -67,7 +68,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:1px solid var(-
 </style>
 </head>
 <body>
-<canvas id="gl"></canvas><canvas id="lbl"></canvas><div id="pivot"></div>
+<canvas id="homebg"></canvas><canvas id="gl"></canvas><canvas id="lbl"></canvas><div id="pivot"></div>
 
 <style>
 #home{justify-content:flex-start;align-items:center;overflow-y:auto;padding:calc(env(safe-area-inset-top,0px) + 24px) 20px calc(env(safe-area-inset-bottom,0px) + 24px);background:radial-gradient(ellipse at 50% 45%,rgba(5,6,8,.35),rgba(5,6,8,.88) 70%)}
@@ -646,16 +647,47 @@ function label(text,x,y,alpha,col,italic,o){
   cx.fillStyle=col||'#efe5d0';cx.fillText(text,x,y);cx.restore();
 }
 
+/* ---------- home screen background ----------
+   The spinning world is drawn once into a strip one world wide; each frame just slides that strip.
+   No map redraw, no 3D, no texture upload, so the home screen stays quick to respond. */
+const hb=$('homebg'),hbx=hb.getContext('2d');let strip=null,stripKey='',hbOn=null,hbLast=0,hbGrad=null;
+function homeShow(on){
+  if(hbOn===on)return;hbOn=on;
+  hb.style.display=on?'block':'none';glc.style.visibility=on?'hidden':'visible';
+  if(on){const l=$('lbl');l.getContext('2d').clearRect(0,0,l.width,l.height)}
+}
+const L0=.37;
+function buildStrip(){
+  const dpr=Math.min(2,devicePixelRatio||1),md=Math.min(W,H),cosl=Math.cos(28*Math.PI/180);
+  const span=Math.min(15000,.8*md*6371*cosl*2*Math.PI/(W*1.02)),sc=.8*md*6371*cosl/span,ww=2*Math.PI*sc;
+  const c=document.createElement('canvas');c.width=Math.ceil(ww*dpr);c.height=Math.ceil(H*dpr);const g=c.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);
+  // seam set a little off 180°: country edges lie exactly on that line and would flood the strip
+  const P=d3.geoMercator().rotate([-L0,0]).center([0,28]).scale(sc).translate([ww/2,H/2]).precision(.5),path=d3.geoPath(P,g);
+  g.beginPath();path(d3.geoGraticule().step([20,20]).extent([[-180,-85],[180,85.01]])());g.strokeStyle='rgba(239,229,208,.05)';g.lineWidth=1;g.stroke();
+  // outlines only, as the background always looked (two countries split at 180° would flood a fill)
+  g.strokeStyle='rgba(239,229,208,.15)';g.lineWidth=.7;for(const f of world||[]){g.beginPath();path(f);g.stroke()}
+  strip={c,ww,sc,dpr,L0};
+}
+function homeFrame(now){
+  homeShow(true);
+  if(now-hbLast<30)return;hbLast=now;   // about 30 frames a second is plenty for a slow spin
+  const dpr=Math.min(2,devicePixelRatio||1),key=[W,H,dpr,!!world].join();
+  if(key!==stripKey){stripKey=key;buildStrip();hb.width=Math.round(W*dpr);hb.height=Math.round(H*dpr);hbGrad=null}
+  hbx.setTransform(dpr,0,0,dpr,0,0);
+  if(!hbGrad){hbGrad=hbx.createRadialGradient(W/2,H/2,0,W/2,H/2,Math.max(W,H)*.8);hbGrad.addColorStop(0,'#10181a');hbGrad.addColorStop(1,'#050608')}
+  hbx.fillStyle=hbGrad;hbx.fillRect(0,0,W,H);
+  const L=((now/400)%360)-180,off=W/2-strip.ww/2-(L-strip.L0)*Math.PI/180*strip.sc;
+  let x=off%strip.ww;if(x>0)x-=strip.ww;
+  for(;x<W;x+=strip.ww)hbx.drawImage(strip.c,x,0,strip.ww,H);
+}
 function frame(now){
   requestAnimationFrame(frame);
   if(!W)return;
   if(window.THREE&&MGL!==mgTarget())resize();
   liteWatch(now);
   boxes=[];LQ=[];
-  if(mode!=='play'||!E){
-    {const md=Math.min(W,H),w=W+2*MG,maxSpan=.8*md*6371*Math.cos(28*Math.PI/180)*2*Math.PI/(w*1.02);cam={lat:28,lon:((now/400)%360)-180,span:Math.min(15000,maxSpan)}}
-    const P=proj(cam);drawMap(P,1,null,null);vignette();if(G3)G3.render(P,[],now);return;
-  }
+  if(mode!=='play'||!E){homeFrame(now);return}
+  homeShow(false);
   const sc=E.scenes[si];
   const t=ease(clamp((now-sceneT)/1800,0,1));
   cam=lerpCam(camA,camB,t);
