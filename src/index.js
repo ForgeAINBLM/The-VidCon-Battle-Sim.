@@ -1,4 +1,4 @@
-// Battles and Empires: static site + API on Cloudflare Workers with D1.
+// The VidCon Battle Sim.: static site + API on Cloudflare Workers with D1.
 // GET  /api/entries   -> the shared library
 // POST /api/research  -> research a battle or empire with Claude (needs the ANTHROPIC_API_KEY secret),
 //                        save it to the library and return it. Without the key, the search is logged

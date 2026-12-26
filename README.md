@@ -1,4 +1,4 @@
-# Battles and Empires (The VidCon Battle Sim)
+# The VidCon Battle Sim.
 
 Type a battle or an empire and watch it play out on a map: a briefing with each side's forces, then narrated scenes with fleets, armies and borders moving, then the outcome, losses and sources. Anything not yet in the library is researched by Claude, saved to the shared library and played.
 

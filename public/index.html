@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Battles and Empires</title>
-<meta name="claude:search" content="Battles and Empires is an interactive history player. Type the name of a battle or an empire and it plays the story as captioned scenes on a dark map, with fleets, armies and borders moving across it. Ones not in the library yet are researched, built and saved so the next person can play them at once. Also known as an animated battle map, war atlas or history time machine.">
+<title>The VidCon Battle Sim.</title>
+<meta name="claude:search" content="The VidCon Battle Sim. is an interactive history player. Type the name of a battle or an empire and it plays the story as captioned scenes on a dark map, with fleets, armies and borders moving across it. Ones not in the library yet are researched, built and saved so the next person can play them at once. Also known as an animated battle map, war atlas or history time machine.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Text:ital,wght@0,400;1,400&family=Instrument+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400&display=swap">
 <style>
@@ -93,7 +93,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:1px solid var(-
 </style>
 <section id="home" class="layer on" aria-label="Search">
   <div class="in">
-    <h1>Battles <i>&amp;</i> Empires</h1>
+    <h1>The <i>VidCon</i> Battle Sim.</h1>
     <p>Name one battle, or one empire whose journey you want to follow. If it's already in the library it plays straight away. If not, it gets researched, built and added for everyone.</p>
     <form id="f" autocomplete="off">
       <input id="q" type="text" placeholder="Type a battle or an empire" aria-label="Battle or empire" maxlength="120" enterkeyhint="go" role="combobox" aria-autocomplete="list" aria-controls="sug" aria-expanded="false" spellcheck="false">
@@ -702,7 +702,7 @@ function vignette(){
     const g=cx.createLinearGradient(x0,y0,x1,y1);g.addColorStop(0,'rgba(5,6,8,1)');g.addColorStop(1,'rgba(5,6,8,0)');cx.fillStyle=g;cx.fillRect(rx,ry,rw,rh);
   }
 }
-const view={tilt:34,az:0,want:{tilt:34,az:0}};
+const view={tilt:0,az:0,want:{tilt:0,az:0}};   // flat on the home screen; tilts to 3D when a story starts
 function makeG3(){
   if(!window.THREE)return null;
   let renderer;
@@ -711,7 +711,7 @@ function makeG3(){
   const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(32,1,1,40000);
   scene.add(new THREE.AmbientLight(0xffffff,.78));
   const sun=new THREE.DirectionalLight(0xfff1dc,.5);sun.position.set(-1,1.4,1.2);scene.add(sun);
-  const tex=new THREE.CanvasTexture(cv);tex.minFilter=THREE.LinearFilter;tex.generateMipmaps=false;tex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+  const tex=new THREE.CanvasTexture(cv);const mip=!!renderer.capabilities.isWebGL2;tex.minFilter=mip?THREE.LinearMipmapLinearFilter:THREE.LinearFilter;tex.generateMipmaps=mip;tex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
   const gmat=new THREE.MeshLambertMaterial({map:tex});
   const ground=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({color:0x050608}));ground.position.z=-2;scene.add(ground);
   let mesh=null,SX=0,SY=0,lastKey='';
@@ -970,7 +970,7 @@ function sideCards(el,fields){
 }
 function start(entry){
   E=entry;E.t0=performance.now();mode='play';si=0;prevScene=null;pan={x:0,y:0};zoom=1;stopFly();
-  view.want={tilt:34,az:0};view.tilt=34;view.az=0;
+  view.want={tilt:LITE?0:34,az:0};view.tilt=0;view.az=0;
   $('ttln').textContent=E.name;$('ttld').textContent=[E.date,E.subtitle].filter(Boolean).join(' · ');
   $('sides').textContent='';
   for(const s of E.sides){const sp=document.createElement('span');sp.textContent=s.name+(s.leader?' — '+s.leader:'');const i=document.createElement('i');i.style.background=s.color;sp.prepend(i);$('sides').append(sp)}
@@ -1073,13 +1073,13 @@ $('prev').onclick=()=>{closeBrief();go(si-1)};
 $('next').onclick=()=>{if($('brief').classList.contains('on')){$('begin').click();return}if(si<E.scenes.length-1)go(si+1);else finish()};
 $('play').onclick=()=>{if($('brief').classList.contains('on')){$('begin').click();return}if($('end').classList.contains('on')){go(0);setPlaying(true);return}setPlaying(!playing)};
 $('replay').onclick=()=>{playing=true;setPlaying(true);go(0)};
-const home=()=>{closeBrief();closeCard();view.want={tilt:34,az:0};$('end').classList.remove('on');mode='home';E=null;advAt=0;if(abort)abort.abort();show('home');setTimeout(()=>$('q').focus(),300)};
+const home=()=>{closeBrief();closeCard();view.want={tilt:0,az:0};$('end').classList.remove('on');mode='home';E=null;advAt=0;if(abort)abort.abort();show('home');setTimeout(()=>$('q').focus(),300)};
 /* ---------- light mode ---------- */
 let liteChecked=false,lw=null;
 function setLite(on,byUser){
   LITE=!!on;
   if(byUser){litePref=on?'1':'0';try{localStorage.setItem('bne-lite',litePref)}catch(_){}}
-  if(LITE){view.want.tilt=0}else if(view.want.tilt<5)view.want.tilt=34;
+  if(LITE){view.want.tilt=0}else if(view.want.tilt<5&&mode==='play')view.want.tilt=34;
   $('lite').textContent=LITE?'Full 3D':'Light mode';
   $('view3d').style.display=LITE?'none':'';
   for(const id of['nrl','nrr','ntu','ntd'])$(id).style.visibility=LITE?'hidden':'';

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Requests board · Battles and Empires</title>
+<title>Requests board · The VidCon Battle Sim.</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Text:ital,wght@0,400;1,400&family=Instrument+Sans:wght@400;500;600&family=IBM+Plex+Mono&display=swap">
 <style>
 :root{--ink:#050608;--panel:#0d1114;--bone:#efe5d0;--dim:#b9ae99;--brass:#d2a55a;--rule:rgba(239,229,208,.16);--red:#c8463a;--green:#6fae73;color-scheme:dark}
@@ -177,7 +177,7 @@ $('copy').onclick=async()=>{
   const open=reqs.filter(r=>r.status!=='done'&&!isRep(r)&&!inLib(r.q)),reps=reqs.filter(r=>r.status!=='done'&&isRep(r));
   if(!open.length&&!reps.length){toast('Nothing open to copy.');return}
   let text='';
-  if(open.length)text+='Please add these to Battles and Empires:\n'+open.map(r=>'- '+r.q+' (asked '+r.n+'×)').join('\n')+'\n';
+  if(open.length)text+='Please add these to The VidCon Battle Sim.:\n'+open.map(r=>'- '+r.q+' (asked '+r.n+'×)').join('\n')+'\n';
   if(reps.length)text+=(text?'\n':'')+'Please check and fix these mistake reports:\n'+reps.map(r=>'- '+r.q.replace(/^Mistake report: /,'')).join('\n');
   try{await navigator.clipboard.writeText(text);toast('Copied. Paste it to Claude.')}catch(_){toast('Copy failed. Select the names manually.')}
 };
